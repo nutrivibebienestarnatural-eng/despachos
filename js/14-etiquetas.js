@@ -56,13 +56,13 @@ function vistaInformes(){
   const desde=infDesde();
   const peds=soloPedidos().filter(p=>p.estado!=="anulado" && (p.creado||0)>=desde && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO");
   let unidades=0; peds.forEach(p=>{ try{ unidades+=itemsPedido(p).reduce((s,i)=>s+(i.cant||0),0); }catch(e){ logErr("auto",e); } });
-  const aCobrar=peds.reduce((s,p)=>s+costoEnvio(p),0);
+  const aCobrar=peds.filter(cobrable).reduce((s,p)=>s+costoEnvio(p),0);
   const zc=zonaCosto(); const esCadeteCat=c=>["caba","1","2","3"].includes(c);
   const aCardinal=peds.reduce((s,p)=>{ const c=catPedido(p); const q=p.metodo==="correo"?"Correo":(p.cadete||"");
     return s+((esCadeteCat(c)&&p.metodo!=="correo"&&cadeteCobra(q))?costoCard(p,c,zc):0); },0);
   const cats=[["caba","CABA",0],["1","Zona 1",1],["2","Zona 2",2],["3","Zona 3",3],["correo","Correo",null],["pickit","Pickit",null]];
   const porZona=cats.map(([c,lbl,anillo])=>{ const g=peds.filter(p=>catPedido(p)===c);
-    return {c,lbl,anillo,n:g.length, cobrar:g.reduce((s,p)=>s+costoEnvio(p),0), cardinal:esCadeteCat(c)?g.reduce((s,p)=>s+costoCard(p,c,zc),0):0}; }).filter(z=>z.n>0);
+    return {c,lbl,anillo,n:g.length, cobrar:g.filter(cobrable).reduce((s,p)=>s+costoEnvio(p),0), cardinal:esCadeteCat(c)?g.reduce((s,p)=>s+costoCard(p,c,zc),0):0}; }).filter(z=>z.n>0);
   const dias=[]; for(let i=6;i>=0;i--){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
     const ini=d.getTime(), fin=ini+86400000;
     dias.push({ lbl:d.toLocaleDateString("es-AR",{weekday:"short",day:"numeric"}), n:soloPedidos().filter(p=>(p.creado||0)>=ini&&(p.creado||0)<fin&&p.estado!=="anulado").length }); }
@@ -1079,6 +1079,7 @@ function sinEtiquetaML(){ return soloPedidos().filter(p=>canalDe(p)==="ml_flex" 
 function filasSinEtiqueta(arr){
   return arr.map(p=>({ref:String(p.ref||"").replace(/^#?/,"#"), marca:empresaObj(p.empresa).nombre, cliente:p.cliente||"",
     tel:p.tel||"", dir:[p.dir,p.ciudad,p.provincia].filter(Boolean).join(", "), items:p.items||"",
+    envia:textoFechaEnvio(p.fechaEnvio),
     motivo:p.etiquetaMotivo||"No se pudo bajar la etiqueta de ML (sin detalle: pedido importado antes de este reporte)"}));
 }
 function reporteSinEtiqueta(arr,csv){
@@ -1087,8 +1088,8 @@ function reporteSinEtiqueta(arr,csv){
   if(!filas.length){ toast("Todos los pedidos de ML tienen etiqueta ✓"); return; }
   const hoy=new Date().toLocaleString("es-AR");
   if(csv){
-    const head=["N Venta","Marca","Cliente","Telefono","Direccion","Items","Motivo"];
-    descargarArchivo("pedidos-sin-etiqueta.csv","\uFEFF"+[head.join(","),...filas.map(f=>[f.ref,f.marca,f.cliente,f.tel,f.dir,f.items,f.motivo].map(csvCampo).join(","))].join("\r\n")+"\r\n");
+    const head=["N Venta","Marca","Cliente","Telefono","Direccion","Items","Dia de envio","Motivo"];
+    descargarArchivo("pedidos-sin-etiqueta.csv","\uFEFF"+[head.join(","),...filas.map(f=>[f.ref,f.marca,f.cliente,f.tel,f.dir,f.items,f.envia,f.motivo].map(csvCampo).join(","))].join("\r\n")+"\r\n");
     return;
   }
   const w=window.open("","_blank","width=900,height=900");
@@ -1097,18 +1098,18 @@ function reporteSinEtiqueta(arr,csv){
     '<style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}.m{color:#666;font-size:12px;margin-bottom:14px}'+
     'table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eee}.mo{color:#b00020}</style></head><body>'+
     '<h1>Pedidos importados SIN etiqueta ('+filas.length+')</h1><div class="m">Mercado Libre · '+esc(hoy)+'</div>'+
-    '<table><tr><th>Venta</th><th>Marca</th><th>Cliente</th><th>Dirección</th><th>Items</th><th>Por qué falta</th></tr>'+
-    filas.map(f=>'<tr><td>'+esc(f.ref)+'</td><td>'+esc(f.marca)+'</td><td>'+esc(f.cliente)+(f.tel?'<br>'+esc(f.tel):'')+'</td><td>'+esc(f.dir)+'</td><td>'+esc(f.items)+'</td><td class="mo">'+esc(f.motivo)+'</td></tr>').join("")+
+    '<table><tr><th>Venta</th><th>Marca</th><th>Cliente</th><th>Dirección</th><th>Items</th><th>Día de envío</th><th>Por qué falta</th></tr>'+
+    filas.map(f=>'<tr><td>'+esc(f.ref)+'</td><td>'+esc(f.marca)+'</td><td>'+esc(f.cliente)+(f.tel?'<br>'+esc(f.tel):'')+'</td><td>'+esc(f.dir)+'</td><td>'+esc(f.items)+'</td><td><b>'+esc(f.envia)+'</b></td><td class="mo">'+esc(f.motivo)+'</td></tr>').join("")+
     '</table><scr'+'ipt>window.onload=function(){setTimeout(function(){window.print()},400)}<\/scr'+'ipt></body></html>');
   w.document.close();
 }
 function reporteSinEtiquetaImport(csv){ reporteSinEtiqueta(IMP_FILAS.filter(f=>f.canal==="ml_flex" && !f.etiquetaPdf),csv); }
 /* Repara los pedidos de ML ya guardados: completa el N° de envío (para que la foto de la etiqueta los reconozca),
-   vuelve a pedir la etiqueta a ML y deja aparte, "para mañana", los que siguen sin etiqueta. */
+   vuelve a pedir la etiqueta a ML y deja pendientes aparte, con su día de envío, los que siguen sin etiqueta. */
 async function repararML(){
   const arr=soloPedidos().filter(p=>canalDe(p)==="ml_flex" && ["pendiente","preparado","asignado"].includes(p.estado) && (!p.etiquetaPdf || !p.envio));
   if(!arr.length){ toast("No hay pedidos de ML para reparar ✓"); return; }
-  if(!await askConfirm("Voy a consultar a Mercado Libre por "+arr.length+" pedido"+(arr.length===1?"":"s")+" (N° de envío y etiqueta).\n\nLos que sigan sin etiqueta quedan separados como 'Pasan para mañana'.\n\n¿Seguimos?")) return;
+  if(!await askConfirm("Voy a consultar a Mercado Libre por "+arr.length+" pedido"+(arr.length===1?"":"s")+" (N° de envío y etiqueta).\n\nLos que sigan sin etiqueta quedan como 'Pendientes sin etiqueta', con el día de envío.\n\n¿Seguimos?")) return;
   let conEt=0, manana=0, errores=0;
   for(let i=0;i<arr.length;i++){ const p=arr[i];
     toast("Reparando "+(i+1)+" de "+arr.length+"…");
@@ -1119,12 +1120,12 @@ async function repararML(){
       if(!r.ok||!d.ok){ errores++; continue; }
       const upd={};
       if(d.envio && !p.envio) upd.envio=d.envio;
-      if(d.etiquetaPdf){ upd.etiquetaPdf=d.etiquetaPdf; upd.etiquetaPdfNombre=d.etiquetaPdfNombre; upd.etiquetaMotivo=""; upd.pasaManana=false; conEt++; }
-      else if(!p.etiquetaPdf){ upd.etiquetaMotivo=d.motivo||"Sin etiqueta en Mercado Libre"; upd.pasaManana=true; manana++; }
+      if(d.etiquetaPdf){ upd.etiquetaPdf=d.etiquetaPdf; upd.etiquetaPdfNombre=d.etiquetaPdfNombre; upd.etiquetaMotivo=""; upd.fechaEnvio=""; upd.pasaManana=false; conEt++; }
+      else if(!p.etiquetaPdf){ upd.etiquetaMotivo=d.motivo||"Sin etiqueta en Mercado Libre"; upd.pasaManana=true; if(d.fechaEnvio) upd.fechaEnvio=d.fechaEnvio; manana++; }
       if(Object.keys(upd).length) await DB.update(p.id,upd);
     }catch(e){ errores++; logErr("auto",e); }
   }
-  notify("🔧 REPARACIÓN LISTA\n\n• Con etiqueta nueva: "+conEt+"\n• Pasan para mañana (sin etiqueta): "+manana+(errores?("\n• No pude consultar: "+errores):""));
+  notify("🔧 REPARACIÓN LISTA\n\n• Con etiqueta nueva: "+conEt+"\n• Pendientes sin etiqueta: "+manana+(errores?("\n• No pude consultar: "+errores):""));
   pantallaEtiquetas();
 }
 function avisoSinEtiquetaHTML(n,fn){
@@ -1168,13 +1169,14 @@ function pantallaEtiquetas(){
           :`<label class="btn sm ghost" style="flex:0 0 auto;cursor:pointer">📎 Adjuntar<input type="file" accept="application/pdf" style="display:none" onchange="adjuntarEtiquetaCorreo('${p.id}',this.files[0])"></label>`)
           :`<button class="btn sm ghost" style="flex:0 0 auto" onclick="cambiarRuta('${p.id}')">Editar</button>`}
       </div>`; }).join(""):empty('box','No hay pedidos para etiquetar.')}
-    ${(()=>{ const m=soloPedidos().filter(p=>esParaManana(p)); if(!m.length) return "";
-      return `<div class="title" style="margin-top:26px;font-size:18px">🌙 Pasan para mañana (${m.length}) · sin etiqueta</div>`+m.map(p=>`
+    ${(()=>{ const m=soloPedidos().filter(p=>esParaManana(p)).sort((a,b)=>(a.fechaEnvio||"9").localeCompare(b.fechaEnvio||"9")); if(!m.length) return "";
+      return `<div class="title" style="margin-top:26px;font-size:18px">⏳ Pendientes sin etiqueta (${m.length})</div>`+m.map(p=>`
       <div class="card" style="margin:10px 0;padding:12px 16px;background:#fff3cd">
         <div style="font-weight:600">${esc(p.cliente||'—')} <span class="muted" style="font-weight:400">· ${esc(nombreEmp(p.empresa))} · N° ${esc(numOrden(p))}</span></div>
         <div class="muted" style="font-size:13px;margin-top:2px">${esc(p.items||'—')}</div>
+        ${canalDe(p)==='ml_flex'?`<div style="font-size:14px;font-weight:700;color:#7a5a00;margin-top:4px">📅 ${esc(textoFechaEnvio(p.fechaEnvio))}</div>`:''}
         <div style="font-size:12px;color:#7a5a00;margin-top:2px">${esc(p.etiquetaMotivo||(canalDe(p)==='ml_flex'?'ML todavía no generó la etiqueta':'Falta el PDF de la etiqueta del correo'))}</div>
-        ${canalDe(p)!=='ml_flex'?`<label class="btn sm ghost" style="margin-top:8px;margin-right:6px;cursor:pointer">📎 Adjuntar PDF<input type="file" accept="application/pdf" style="display:none" onchange="adjuntarEtiquetaCorreo('${p.id}',this.files[0])"></label>`:''}<button class="btn sm ghost" style="margin-top:8px" onclick="DB.update('${p.id}',{pasaManana:false}).then(pantallaEtiquetas)">Sacar de “mañana”</button>
+        ${canalDe(p)!=='ml_flex'?`<label class="btn sm ghost" style="margin-top:8px;margin-right:6px;cursor:pointer">📎 Adjuntar PDF<input type="file" accept="application/pdf" style="display:none" onchange="adjuntarEtiquetaCorreo('${p.id}',this.files[0])"></label>`:''}<button class="btn sm ghost" style="margin-top:8px" onclick="DB.update('${p.id}',{pasaManana:false}).then(pantallaEtiquetas)">Pasar a la lista igual</button>
       </div>`).join(""); })()}
     ${arr.length?`<div style="position:sticky;bottom:16px;margin-top:18px">
       <button class="btn block" onclick="imprimirSeleccionadas()">${icon('printer')} Imprimir ${n} etiqueta${n===1?'':'s'}</button>

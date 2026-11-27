@@ -4,8 +4,23 @@
    desde index.html; todas las funciones comparten el mismo ámbito.
    ============================================================ */
 let CTA_DESDE="", CTA_HASTA="", CTA_TAB="cobrar", CTA_HIST_TODO=false;
-/* Una orden entra en la cuenta si: no está archivada por un cierre, es posterior al último cierre, y cae en el rango de fechas elegido */
-function enCuenta(p){ if(p.cerradoEn) return false; if((p.creado||0)<ultimoCierreTs()) return false; return enRango(p.creado,CTA_DESDE,CTA_HASTA); }
+/* Un pedido pendiente todavía no se cobra: entra a la cuenta recién cuando deja de estar pendiente */
+const cobrable = p => !!p && p.estado!=="pendiente" && p.estado!=="anulado";
+/* Con qué fecha entra en la cuenta. Normalmente la de creación; si estaba pendiente cuando se hizo un cierre
+   (cuentaDiferida), la del día en que salió de pendiente, para que se cobre en el período siguiente. */
+function fechaCuenta(p){
+  if(!p.cuentaDiferida) return p.creado||0;
+  const ts=(p.eventos||[]).filter(e=>!["pendiente","anulado"].includes(e.estado)).map(e=>e.ts||0).filter(Boolean);
+  return ts.length?Math.min(...ts):(p.creado||0);
+}
+/* Antes de un cierre: marca los pendientes del período abierto para que no se pierdan sin cobrar */
+async function diferirPendientes(){
+  const desde=ultimoCierreTs();
+  const arr=soloPedidos().filter(p=>p.estado==="pendiente" && !p.cerradoEn && !p.cuentaDiferida && (p.creado||0)>=desde);
+  for(const p of arr) await DB.update(p.id,{cuentaDiferida:true});
+}
+/* Una orden entra en la cuenta si: no está pendiente ni archivada por un cierre, es posterior al último cierre, y cae en el rango de fechas elegido */
+function enCuenta(p){ if(!cobrable(p) || p.cerradoEn) return false; const f=fechaCuenta(p); if(f<ultimoCierreTs()) return false; return enRango(f,CTA_DESDE,CTA_HASTA); }
 function setCtaTab(t){ CTA_TAB=t; pantallaCuenta(); }
 let CTA_SEL={};
 function ctaSelTodas(emp,v){
@@ -98,7 +113,7 @@ function fDia(ts){ return new Date(ts).toISOString().slice(0,10); }
 function datosPeriodo(desdeTs){
   const st=stockState();
   const movs=(st.movs||[]).filter(m=>m.tipo==="salida" && (m.ts||0)>=desdeTs);
-  const peds=soloPedidos().filter(p=>p.estado!=="anulado" && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO" && (p.creado||0)>=desdeTs);
+  const peds=soloPedidos().filter(p=>cobrable(p) && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO" && fechaCuenta(p)>=desdeTs);
   const zc=zonaCosto(), esCad=c=>["caba","1","2","3"].includes(c);
   const marcas={};
   peds.forEach(p=>{ const e=p.empresa||"—"; if(!marcas[e]) marcas[e]={emp:e,envios:0,cobrar:0,unid:0,prods:{}};
@@ -172,10 +187,11 @@ let FECHA_CORTE="";
 async function cerrarDesdeFecha(){
   if(!FECHA_CORTE){ toast("Elegí primero la fecha de corte"); return; }
   const corte=new Date(FECHA_CORTE+"T00:00:00").getTime();
-  const aCerrar=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && (p.creado||0)<corte);
-  const quedan=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && (p.creado||0)>=corte);
+  const aCerrar=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && cobrable(p) && (p.creado||0)<corte);
+  const quedan=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && ((p.creado||0)>=corte || p.estado==="pendiente"));
   const fC=new Date(corte).toLocaleDateString("es-AR");
   if(!await askConfirm("Corte: "+fC+"\n\nQuedan A LA VISTA: "+quedan.length+" pedidos (desde "+fC+" en adelante).\nSe ARCHIVAN: "+aCerrar.length+" pedidos anteriores.\n\n¿Confirmás?")) return;
+  await diferirPendientes();
   const sello=corte; let ok=0;
   for(const p of aCerrar){ try{ await DB.update(p.id,{cerradoEn:sello, estado:(p.estado==="entregado"?"confirmado":p.estado)}); ok++; }catch(e){ logErr("auto",e); } }
   const r=cierresRecord();
@@ -189,11 +205,12 @@ async function cerrarAnterioresAEstaSemana(){
   const hoy=new Date(); hoy.setHours(0,0,0,0);
   const dow=(hoy.getDay()+6)%7;                    // 0=lunes ... 6=domingo
   const lunes=hoy.getTime()-dow*86400000;          // lunes de esta semana a las 00:00
-  const aCerrar=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && (p.creado||0)<lunes);
-  const quedan=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && (p.creado||0)>=lunes);
+  const aCerrar=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && cobrable(p) && (p.creado||0)<lunes);
+  const quedan=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && ((p.creado||0)>=lunes || p.estado==="pendiente"));
   if(!aCerrar.length){ toast("No hay pedidos anteriores a esta semana para archivar"); return; }
   const fLunes=new Date(lunes).toLocaleDateString("es-AR");
   if(!await askConfirm("Voy a dejar A LA VISTA solo los pedidos de ESTA SEMANA (desde el lunes "+fLunes+"): "+quedan.length+" pedidos.\n\nY voy a ARCHIVAR "+aCerrar.length+" pedidos anteriores.\n\nNo se borran, quedan archivados y recuperables. ¿Confirmás?")) return;
+  await diferirPendientes();
   const sello=lunes;
   let ok=0;
   for(const p of aCerrar){ try{ await DB.update(p.id,{cerradoEn:sello, estado:(p.estado==="entregado"?"confirmado":p.estado)}); ok++; }catch(e){ logErr("auto",e); } }
@@ -209,11 +226,12 @@ async function cerrarHastaAnteayer(){
   const hoy0=new Date(); hoy0.setHours(0,0,0,0);
   const ayer0=hoy0.getTime()-86400000;                 // ayer a las 00:00
   // pedidos a cerrar: los creados ANTES de ayer, que no estén ya cerrados ni anulados
-  const aCerrar=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && (p.creado||0)<ayer0);
-  const quedan=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && (p.creado||0)>=ayer0);
+  const aCerrar=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && cobrable(p) && (p.creado||0)<ayer0);
+  const quedan=PEDIDOS.filter(p=>p.tipo==="pedido" && !p.cerradoEn && p.estado!=="anulado" && ((p.creado||0)>=ayer0 || p.estado==="pendiente"));
   if(!aCerrar.length){ toast("No hay pedidos anteriores a ayer para cerrar"); return; }
   const fAyer=new Date(ayer0).toLocaleDateString("es-AR");
   if(!await askConfirm("Voy a dejar A COBRAR solo los pedidos de AYER y HOY ("+quedan.length+" pedidos).\n\nY voy a CERRAR (archivar) "+aCerrar.length+" pedidos anteriores al "+fAyer+".\n\nLos cerrados no se borran, quedan archivados. ¿Confirmás?")) return;
+  await diferirPendientes();
   const sello=ayer0;   // el cierre queda marcado a las 00:00 de ayer
   let ok=0;
   for(const p of aCerrar){ try{ await DB.update(p.id,{cerradoEn:sello, estado:(p.estado==="entregado"?"confirmado":p.estado)}); ok++; }catch(e){ logErr("auto",e); } }
@@ -347,6 +365,7 @@ async function ejecutarCierre(){
     totalCobrar:d.marcas.reduce((s,x)=>s+x.cobrar,0), totalPagar:d.rep.reduce((s,x)=>s+x.pagar,0),
     marcas:d.marcas.map(x=>({emp:x.emp,envios:x.envios,cobrar:x.cobrar,unid:x.unid,prods:x.prods})),
     rep:d.rep};
+  await diferirPendientes();
   const r=cierresRecord(); const lista=((r&&r.lista)||[]).concat([c]);
   if(r) await DB.update(r.id,{lista}); else await DB.create({tipo:"cierres",lista});
   if(entregados.length){                                  // cierro los entregados: dejan de ser activos

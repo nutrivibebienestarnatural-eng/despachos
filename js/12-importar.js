@@ -546,6 +546,7 @@ function mostrarPreviewImport(){
                 ${elegis?`<span class="chip" style="background:#fff3cd;color:#7a5a00">elegís vos</span>`:''}
                 ${(f.marcaDetectada&&marcasEnLote.length>1)?`<span class="chip" style="background:#e8e6ff;color:#4b3fa8">${esc(empresaObj(f.empresa).nombre)} ✓</span>`:''}
                 ${f.etiquetaPdf?`<span class="chip" style="background:#d9f2e5;color:#0f6b40">📎 ${f.canal==='ml_flex'?'ETIQUETA ML':'CORREO'}</span>`:''}
+                ${(f.canal==='ml_flex'&&!f.etiquetaPdf)?`<span class="chip" style="background:#fff3cd;color:#7a5a00;font-weight:700">⏳ Sin etiqueta · ${esc(textoFechaEnvio(f.fechaEnvio))}</span>`:''}
               </div>
               <div class="ord-sub"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${anilloColor(an.n)};margin-right:5px;vertical-align:-1px"></span>${f.ref?('N° '+esc(f.ref.startsWith('#')?f.ref:('#'+f.ref))+' · '):''}${esc((f.ciudad||'').toUpperCase())} · ${esc(an.label)}</div>
             </div>

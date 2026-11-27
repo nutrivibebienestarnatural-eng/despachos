@@ -661,7 +661,7 @@ function vistaPanel(){
   const entregadosHoy=ped.filter(p=>(p.eventos||[]).some(e=>e.estado==="entregado"&&e.ts>=hoy.getTime())).length;
   const rutaStops=ped.filter(p=>p.metodo==="cadete"&&(p.provincia||"").toLowerCase().includes("caba")&&!["entregado","confirmado"].includes(p.estado)).length;
   const reabas=soloReabas().filter(r=>r.estado!=="recibido").length;
-  const facturacion=activos.reduce((s,p)=>s+costoEnvio(p),0);
+  const facturacion=activos.filter(cobrable).reduce((s,p)=>s+costoEnvio(p),0);
   const st=stockState(), pick=pickingConsolidado();
   const conMov=new Set((st.movs||[]).map(m=>m.prod));   // solo productos que realmente manejás
   const reponer=PRODUCTOS.filter(p=>conMov.has(p.nombre)&&pedirDe(p.nombre,st)>0).length;
@@ -869,7 +869,7 @@ function vistaPedidos(){
     ${(()=>{ const abiertas=ped.filter(p=>!p.cerradoEn && p.estado!=="anulado");
       const cierreTs=ultimoCierreTs();
       const porM=EMPRESAS.map(e=>{ const arr=abiertas.filter(p=>(p.empresa||"")===e.id);
-        return {e, n:arr.length, $:arr.reduce((s,p)=>s+costoEnvio(p),0)}; }).filter(x=>x.n);
+        return {e, n:arr.length, $:arr.filter(cobrable).reduce((s,p)=>s+costoEnvio(p),0)}; }).filter(x=>x.n);
       if(!porM.length) return "";
       return `<div class="card" style="margin-bottom:10px;padding:10px 13px">
         <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">

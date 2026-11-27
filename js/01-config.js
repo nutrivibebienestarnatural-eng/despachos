@@ -202,6 +202,15 @@ const canalDe    = p => (p&&p.canal) || empresaObj(p&&p.empresa).canalDefault;
 /* Pedido pendiente SIN etiqueta (de ML, o por correo sin el PDF del correo): queda aparte ("pasa para mañana"), fuera de las listas de cadete/correo y de preparar.
    Se lo vuelve a incluir si se lo saca de "mañana" a mano (pasaManana===false) o apenas aparece la etiqueta. */
 const esParaManana = p => !!p && p.pasaManana!==false && p.estado==="pendiente" && (canalDe(p)==="ml_flex" || p.metodo==="correo") && !p.etiquetaPdf;
+/* Día de despacho que informa Mercado Libre para un pedido sin etiqueta (fechaEnvio = "YYYY-MM-DD") */
+function textoFechaEnvio(f){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(f||""); if(!m) return "Mercado Libre no informó el día de envío";
+  const d=new Date(+m[1],m[2]-1,+m[3]), hoy=new Date(); hoy.setHours(0,0,0,0);
+  const dias=Math.round((d-hoy)/86400000);
+  const dia=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"][d.getDay()]+" "+m[3]+"/"+m[2];
+  if(dias<0) return "Estaba para enviar el "+dia+" (atrasado)";
+  return "Se envía "+(dias===0?"HOY, ":dias===1?"mañana, ":"el ")+dia;
+}
 const formatoEnvio = p => (p&&p.pickit) ? "Pickit" : (canalDe(p)==="ml_flex" ? "Flex" : "Nube");
 /* Marcas que SIEMPRE salen de Bs As y por lo tanto SIEMPRE descuentan stock
    (no se eligen pedido por pedido, como sí pasa con Labs del interior). */

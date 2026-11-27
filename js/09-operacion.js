@@ -200,6 +200,19 @@ function imprimirZonas(){
   <scr`+`ipt>window.onload=function(){setTimeout(function(){window.print()},400)}<\/scr`+`ipt></body></html>`);
   w.document.close();
 }
+/* Lista de lo que quedó afuera de la cuenta por estar pendiente */
+function pendientesSinCobrarHTML(){
+  const arr=soloPedidos().filter(p=>p.estado==="pendiente" && !p.cerradoEn && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO")
+    .sort((a,b)=>nombreEmp(a.empresa).localeCompare(nombreEmp(b.empresa))||(a.creado||0)-(b.creado||0));
+  if(!arr.length) return "";
+  return `<details class="card" style="margin-bottom:14px;background:#fff3cd">
+    <summary style="cursor:pointer;font-weight:700;color:#7a5a00">⏳ ${arr.length} pendiente${arr.length===1?'':'s'} · todavía no se cobra${arr.length===1?'':'n'}</summary>
+    ${arr.map(p=>`<div style="padding:8px 0;border-top:.5px solid var(--border);margin-top:6px;font-size:13px">
+      <b>${esc(p.cliente||'—')}</b> · ${esc(nombreEmp(p.empresa))} · N° ${esc(numOrden(p))}
+      <div class="muted" style="font-size:12px">Cargado el ${p.creado?new Date(p.creado).toLocaleDateString("es-AR"):"—"}${(canalDe(p)==='ml_flex'&&!p.etiquetaPdf)?` · sin etiqueta · ${esc(textoFechaEnvio(p.fechaEnvio))}`:''}${p.cobradoNro?` · ya figura cobrado en ${esc(p.cobradoNro)}`:''}</div>
+    </div>`).join("")}
+  </details>`;
+}
 function pantallaCuenta(){
   const peds=soloPedidos().filter(p=>p.estado!=="anulado" && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO" && enCuenta(p));
   const zc=zonaCosto(); const esCad=c=>["caba","1","2","3"].includes(c);
@@ -238,6 +251,7 @@ function pantallaCuenta(){
       <button class="${CTA_TAB==='pagar'?'on':''}" ${CTA_TAB==='pagar'?'':'onclick="setCtaTab(\'pagar\')"'}>🚚 A pagar (reparto)</button>
       <button class="${CTA_TAB==='historial'?'on':''}" ${CTA_TAB==='historial'?'':'onclick="setCtaTab(\'historial\')"'}>📒 Resumen de cuenta</button>
     </div></div>
+    ${pendientesSinCobrarHTML()}
     ${CTA_TAB==='historial'?(()=>{ const corte=CTA_HIST_TODO?0:ultimoCierreTs();
       const mv=cajaMovs().filter(m=>(m.ts||0)>=corte);
       const desdeTxt=corte?("desde el cierre del "+new Date(corte).toLocaleDateString("es-AR")):"todo el historial";
