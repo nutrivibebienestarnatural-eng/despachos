@@ -14,9 +14,9 @@ function fechaCuenta(p){
   return ts.length?Math.min(...ts):(p.creado||0);
 }
 /* Antes de un cierre: marca los pendientes del período abierto para que no se pierdan sin cobrar */
-async function diferirPendientes(){
-  const desde=ultimoCierreTs();
-  const arr=soloPedidos().filter(p=>p.estado==="pendiente" && !p.cerradoEn && !p.cuentaDiferida && (p.creado||0)>=desde);
+async function diferirPendientes(hasta){
+  const desde=ultimoCierreTs(), tope=hasta||Infinity;
+  const arr=soloPedidos().filter(p=>p.estado==="pendiente" && !p.cerradoEn && !p.cuentaDiferida && (p.creado||0)>=desde && (p.creado||0)<tope);
   for(const p of arr) await DB.update(p.id,{cuentaDiferida:true});
 }
 /* Una orden entra en la cuenta si: no está pendiente ni archivada por un cierre, es posterior al último cierre, y cae en el rango de fechas elegido */
@@ -110,10 +110,28 @@ function cierresRecord(){ return PEDIDOS.find(p=>p.tipo==="cierres"); }
 function cierresLista(){ const r=cierresRecord(); return ((r&&r.lista)||[]).slice().sort((a,b)=>(b.ts||0)-(a.ts||0)); }
 function ultimoCierreTs(){ const l=cierresLista(); return l.length?l[0].ts:0; }
 function fDia(ts){ return new Date(ts).toISOString().slice(0,10); }
-function datosPeriodo(desdeTs){
+/* Fecha local (Argentina) "YYYY-MM-DD": fDia usa UTC y después de las 21 hs ya marca el día siguiente */
+function fLocal(ts){ const d=new Date(ts); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+/* ---- HASTA QUÉ DÍA SE CIERRA ----
+   El cierre se hace los viernes (después de las 12) e incluye todo lo de ese viernes.
+   Por defecto propone el último viernes (hoy, si hoy es viernes). Lo de después queda para el período siguiente. */
+let CIERRE_HASTA="";
+function viernesSugerido(){
+  const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()-5+7)%7));   // último viernes (hoy si es viernes)
+  const fin=new Date(d); fin.setHours(23,59,59,999);
+  if(fin.getTime()<=ultimoCierreTs()) d.setDate(d.getDate()+7);                          // ese ya está cerrado: el próximo
+  return fLocal(d.getTime());
+}
+function corteCierre(){
+  const f=CIERRE_HASTA||viernesSugerido();
+  const finDia=new Date(f+"T23:59:59.999").getTime();
+  return Math.min(finDia, Date.now());     // si el día todavía no terminó, corta en este momento
+}
+function datosPeriodo(desdeTs, hastaTs){
+  const tope=hastaTs||Infinity;
   const st=stockState();
-  const movs=(st.movs||[]).filter(m=>m.tipo==="salida" && (m.ts||0)>=desdeTs);
-  const peds=soloPedidos().filter(p=>cobrable(p) && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO" && fechaCuenta(p)>=desdeTs);
+  const movs=(st.movs||[]).filter(m=>m.tipo==="salida" && (m.ts||0)>=desdeTs && (m.ts||0)<tope);
+  const peds=soloPedidos().filter(p=>cobrable(p) && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO" && fechaCuenta(p)>=desdeTs && fechaCuenta(p)<tope);
   const zc=zonaCosto(), esCad=c=>["caba","1","2","3"].includes(c);
   const marcas={};
   peds.forEach(p=>{ const e=p.empresa||"—"; if(!marcas[e]) marcas[e]={emp:e,envios:0,cobrar:0,unid:0,prods:{}};
@@ -124,7 +142,10 @@ function datosPeriodo(desdeTs){
   peds.forEach(p=>{ const q=p.metodo==="correo"?"Correo":(p.cadete||"Sin asignar"); const c=catPedido(p);
     if(!rep[q]) rep[q]={quien:q,envios:0,pagar:0};
     rep[q].envios++; rep[q].pagar += (esCad(c)&&p.metodo!=="correo"&&cadeteCobra(q))?costoCard(p,c,zc):0; });
-  const saldos={}; PRODUCTOS.forEach(pr=>{ const n=nivel(pr.nombre,st); if(n) saldos[pr.nombre]=n; });
+  // saldo de stock AL CORTE: al nivel de hoy le deshago los movimientos posteriores al corte
+  const despues=(st.movs||[]).filter(m=>(m.ts||0)>=tope);
+  const efecto=prod=>despues.filter(m=>m.prod===prod).reduce((s,m)=>s+(m.tipo==="salida"?-m.cant:m.cant),0);
+  const saldos={}; PRODUCTOS.forEach(pr=>{ const n=nivel(pr.nombre,st)-efecto(pr.nombre); if(n) saldos[pr.nombre]=n; });
   return {marcas:Object.values(marcas), rep:Object.values(rep), saldos, movs:movs.length, peds:peds.length};
 }
 /* Acta de cierre: documento formal del período, reimprimible desde el archivo */
@@ -278,13 +299,27 @@ function verArchivados(){
 }
 function pantallaCierre(){
   const desde=ultimoCierreTs();
-  const d=datosPeriodo(desde);
+  const corte=corteCierre();
+  const d=datosPeriodo(desde, corte);
   const ini=desde?new Date(desde).toLocaleDateString("es-AR"):"el inicio";
+  const fin=new Date(corte).toLocaleDateString("es-AR");
   const prev=cierresLista();
+  // lo que NO entra en este cierre y pasa a la semana siguiente
+  const pasan=soloPedidos().filter(p=>p.estado==="pendiente" && !p.cerradoEn && (p.creado||0)<corte).length;
+  const despues=soloPedidos().filter(p=>cobrable(p) && !p.cerradoEn && fechaCuenta(p)>=corte).length;
+  const hastaSel=CIERRE_HASTA||viernesSugerido();
   app().innerHTML=`
     <button class="btn sm ghost" onclick="OPVIEW='listados';vistaOperador()">← Volver a Listados</button>
     <div class="title" style="margin-top:14px">Cierre de período</div>
-    <div class="subtitle">Congela lo que pasó desde ${esc(ini)}, guarda el saldo de stock y arranca el conteo de cero. <b>El stock físico no se toca.</b></div>
+    <div class="subtitle">Congela lo que pasó desde ${esc(ini)} hasta el ${esc(fin)} inclusive, guarda el saldo de stock y arranca el conteo de cero. <b>El stock físico no se toca.</b></div>
+    <div class="card" style="margin:12px 0;padding:12px 14px">
+      <div class="label" style="margin:0 0 6px">Cerrar hasta el día (incluido)</div>
+      <input type="date" value="${esc(hastaSel)}" onchange="CIERRE_HASTA=this.value;pantallaCierre()" style="width:100%;padding:9px 10px;border-radius:9px;border:1px solid var(--border);background:transparent;color:inherit;font:inherit">
+      ${hastaSel>fLocal(Date.now())?`<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#7a5a00;font-size:12.5px;font-weight:600">Todavía no es ${esc(new Date(hastaSel+"T12:00").toLocaleDateString("es-AR",{weekday:"long",day:"2-digit",month:"2-digit"}))}. Si cerrás ahora, el corte es hoy a esta hora.</div>`:''}
+      <div class="hint" style="margin-top:8px">Por defecto, el viernes. Entra todo lo enviado hasta ese día.
+        ${pasan?`<br>⏳ <b>${pasan}</b> pendiente${pasan===1?'':'s'} / sin etiqueta pasa${pasan===1?'':'n'} a la semana que viene (se cobran cuando salen).`:''}
+        ${despues?`<br>➡️ <b>${despues}</b> pedido${despues===1?'':'s'} posterior${despues===1?'':'es'} al ${esc(fin)} queda${despues===1?'':'n'} para el período siguiente.`:''}</div>
+    </div>
     ${prev.length?`<div class="card" style="margin:12px 0;border:1px solid var(--amber);background:#fffbea">
       <b style="color:#b58600;font-size:13.5px">¿Cerraste sin querer y desaparecieron pedidos?</b>
       <div style="font-size:12.5px;color:#7a5a00;margin:6px 0 10px">Tus pedidos NO se borraron, solo se archivaron. Podés recuperarlos:</div>
@@ -320,8 +355,8 @@ function pantallaCierre(){
           <button class="btn ghost block" onclick="confirmarEntregados()">✓ Cerrar los ${ent} entregados</button>
         </div>`:''; })()}
       <div style="font-weight:700">Cerrar el período</div>
-      <div class="hint" style="margin:6px 0 12px">Guardo este resumen y el saldo de stock (${Object.keys(d.saldos).length} productos). Desde mañana, "lo que salió" cuenta de cero. Podés seguir viendo los cierres viejos acá abajo.</div>
-      <button class="btn block" onclick="ejecutarCierre()">🔒 Cerrar período ahora</button>
+      <div class="hint" style="margin:6px 0 12px">Guardo este resumen y el saldo de stock al ${esc(fin)} (${Object.keys(d.saldos).length} productos). Lo posterior a ese día arranca el período nuevo. Podés seguir viendo los cierres viejos acá abajo.</div>
+      <button class="btn block" onclick="ejecutarCierre()">🔒 Cerrar hasta el ${esc(fin)}</button>
     </div>
     ${prev.length?`<div class="label" style="margin-top:18px">Cierres anteriores</div>
       ${prev.map(c=>`<div class="card" style="margin-bottom:8px;padding:12px 14px">
@@ -353,11 +388,15 @@ async function confirmarEntregados(){
 }
 async function ejecutarCierre(){
   const desde=ultimoCierreTs();
-  const d=datosPeriodo(desde);
-  const entregados=soloPedidos().filter(p=>p.estado==="entregado");
-  if(!await askConfirm("¿Cerrar el período?\n\n· Se guarda el resumen y el saldo de stock\n· "+entregados.length+" pedidos entregados pasan a CONFIRMADOS (salen de activos)\n· El stock físico NO se toca\n· 'Lo que salió' arranca de cero\n\nAntes de cerrar, imprimí los estados de cuenta.")) return;
-  const cajaP=cajaMovs().filter(m=>(m.ts||0)>=desde);
-  const c={ts:Date.now(), desde:desde?fDia(desde):"", hasta:fDia(Date.now()),
+  const corte=corteCierre();
+  if(corte<=desde){ toast("Ese día ya está cerrado. Elegí uno posterior al último cierre."); return; }
+  const d=datosPeriodo(desde, corte);
+  const fin=new Date(corte).toLocaleDateString("es-AR");
+  const entregados=soloPedidos().filter(p=>p.estado==="entregado" && fechaCuenta(p)<corte);
+  const pasan=soloPedidos().filter(p=>p.estado==="pendiente" && !p.cerradoEn && (p.creado||0)<corte).length;
+  if(!await askConfirm("¿Cerrar hasta el "+fin+" inclusive?\n\n· "+d.peds+" órdenes y "+d.movs+" salidas de stock\n· Se guarda el resumen y el saldo de stock al "+fin+"\n· "+entregados.length+" pedidos entregados pasan a CONFIRMADOS (salen de activos)\n· "+pasan+" pendientes / sin etiqueta pasan a la semana que viene\n· El stock físico NO se toca\n\nAntes de cerrar, imprimí los estados de cuenta.")) return;
+  const cajaP=cajaMovs().filter(m=>(m.ts||0)>=desde && (m.ts||0)<corte);
+  const c={ts:corte, desde:desde?fLocal(desde):"", hasta:fLocal(corte),
     peds:d.peds, movs:d.movs, saldos:d.saldos,
     cobrado:cajaP.filter(m=>m.clase==="cobro").reduce((s,m)=>s+m.monto,0),
     pagado:cajaP.filter(m=>m.clase==="pago").reduce((s,m)=>s+m.monto,0),
@@ -365,14 +404,14 @@ async function ejecutarCierre(){
     totalCobrar:d.marcas.reduce((s,x)=>s+x.cobrar,0), totalPagar:d.rep.reduce((s,x)=>s+x.pagar,0),
     marcas:d.marcas.map(x=>({emp:x.emp,envios:x.envios,cobrar:x.cobrar,unid:x.unid,prods:x.prods})),
     rep:d.rep};
-  await diferirPendientes();
+  await diferirPendientes(corte);
   const r=cierresRecord(); const lista=((r&&r.lista)||[]).concat([c]);
   if(r) await DB.update(r.id,{lista}); else await DB.create({tipo:"cierres",lista});
   if(entregados.length){                                  // cierro los entregados: dejan de ser activos
     toast("Cerrando "+entregados.length+" pedidos entregados…");
     for(const p of entregados){ try{ await DB.update(p.id,{estado:"confirmado",cerradoEn:c.ts}); }catch(e){ logErr("auto",e); } }
   }
-  SAL_MIN=null; SAL_DESDE=""; SAL_HASTA="";
-  notify("✅ PERÍODO CERRADO\n\n"+entregados.length+" pedidos confirmados.\nQuedó guardado el resumen y el saldo de stock.\nDesde ahora se cuenta de cero.");
+  SAL_MIN=null; SAL_DESDE=""; SAL_HASTA=""; CIERRE_HASTA="";
+  notify("✅ PERÍODO CERRADO hasta el "+fin+"\n\n"+entregados.length+" pedidos confirmados.\nQuedó guardado el resumen y el saldo de stock.\nLo posterior y los pendientes / sin etiqueta siguen en el período nuevo.");
   pantallaCierre();
 }
