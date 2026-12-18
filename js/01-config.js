@@ -171,7 +171,7 @@ const EMPRESAS = [
   { id:"labs",      nombre:"Labs Nutrition", canalDefault:"tiendanube",
     review:"https://search.google.com/local/writereview?placeid=ChIJ7busWp5vzZURXziOZFmcOhI" },
   { id:"nutrivibe", nombre:"Nutrivibe",      canalDefault:"ml_flex", review:"" },
-  { id:"sc",        nombre:"SC.CANDLE",      canalDefault:"tiendanube", review:"", fragil:true },   // velas: siempre FRÁGIL
+  { id:"sc",        nombre:"Nutra Shop",     canalDefault:"tiendanube", review:"", fragil:true },   // velas: siempre FRÁGIL
   { id:"suplemundo", nombre:"Suplemundo",     canalDefault:"ml_flex", review:"" },
 ];
 /* CANALES de venta (independientes de la empresa). costo = tarifa fija de envío */
