@@ -104,6 +104,20 @@ async function revisarAgenda(manual){
       for(const p of soloPedidos().filter(p=>p.estado==="pendiente" && !p.despacharEl && !p.agendaAuto && p.fechaEnvio && p.fechaEnvio>hoy0)){
         try{ await DB.update(p.id,{despacharEl:p.fechaEnvio, agendaAuto:true}); }catch(e){ logErr("auto",e); }
       } }
+    // pedidos de ML que ya tienen etiqueta pero que ML programó para otro día: le pregunto a ML qué día es y los agendo (una consulta por pedido y por día)
+    { const hoy1=hoyISO(); let n=0;
+      for(const p of soloPedidos().filter(p=>p.estado==="pendiente" && canalDe(p)==="ml_flex" && !p.despacharEl && !p.agendaAuto && p.fechaMLchk!==hoy1)){
+        if(n++>=12) break;
+        try{
+          const ids=(p.mlOrderIds&&p.mlOrderIds.length?p.mlOrderIds:[String(p.ref||"").replace(/\D/g,"")]).join(",");
+          const r=await fetch("/api/mercadolibre?action=fecha&empresa="+encodeURIComponent(p.empresa)+"&ids="+encodeURIComponent(ids));
+          const d=await r.json().catch(()=>({}));
+          if(!r.ok||!d.ok) continue;
+          const upd={fechaMLchk:hoy1};
+          if(d.fechaEnvio && d.fechaEnvio>hoy1){ upd.despacharEl=d.fechaEnvio; upd.fechaEnvio=d.fechaEnvio; upd.agendaAuto=true; }
+          await DB.update(p.id,upd);
+        }catch(e){ logErr("auto",e); }
+      } }
     const hoy=hoyISO(), manana=sumarDiasISO(hoy,1);
     const lista=agendados().filter(p=>p.despacharEl<=manana);
     for(const p of lista){

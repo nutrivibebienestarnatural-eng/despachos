@@ -214,6 +214,23 @@ async function repararPedido(empresa, ids) {
   return out;
 }
 
+// Día en que hay que despachar UN pedido (aunque ya tenga etiqueta): sirve para agendar los que ML programó para más adelante.
+async function fechaDespacho(empresa, ids) {
+  const t = await tokenValido(empresa);
+  let shipId = null;
+  for (const id of ids) {
+    const r = await fetch(`${API_BASE}/orders/${encodeURIComponent(id)}`, { headers: mlHeaders(t.access_token) });
+    if (!r.ok) continue;
+    const o = await r.json();
+    if (o.shipping && o.shipping.id) { shipId = o.shipping.id; break; }
+  }
+  if (!shipId) return { ok: true, fechaEnvio: "" };
+  let ship = null;
+  try { const rs = await fetch(`${API_BASE}/shipments/${shipId}`, { headers: mlHeaders(t.access_token) }); if (rs.ok) ship = await rs.json(); } catch (e) { /* sigue */ }
+  const estado = ship ? (ship.status + (ship.substatus ? "/" + ship.substatus : "")) : "";
+  return { ok: true, envio: String(shipId), estadoEnvio: estado, fechaEnvio: await fechaEnvioML(shipId, ship, t.access_token) };
+}
+
 // Versión LIVIANA de traerPedidos para el aviso de pedidos nuevos (api/avisar-nuevos.js): mismas reglas
 // (pagos, sin enviar, agrupados por envío, sin Full) pero SIN bajar etiquetas, así se puede consultar seguido.
 async function traerNuevos(empresa, desde) {
@@ -259,6 +276,11 @@ module.exports = async (req, res) => {
 
     if (req.method === "GET" && req.query && req.query.action === "nuevos") {
       return res.status(200).json({ ok: true, pedidos: await traerNuevos(empresa, req.query.desde) });
+    }
+    if (req.method === "GET" && req.query && req.query.action === "fecha") {
+      const ids = String(req.query.ids || "").split(",").map(x => x.replace(/\D/g, "")).filter(Boolean);
+      if (!ids.length) return res.status(400).json({ ok: false, error: "Falta ?ids=" });
+      return res.status(200).json(await fechaDespacho(empresa, ids));
     }
     if (req.method === "GET" && req.query && req.query.action === "reparar") {
       const ids = String(req.query.ids || "").split(",").map(x => x.replace(/\D/g, "")).filter(Boolean);
