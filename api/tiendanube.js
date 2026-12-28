@@ -138,6 +138,8 @@ async function traerSeguimiento(dias) {
         envio: String(o.shipping_status || ""), estado: String(o.status || ""), pago: String(o.payment_status || ""),
         foEstado: String((fo && fo.status) || ""),
         creado: o.created_at || "", enviadoEl: o.shipped_at || (fo && fo.shipped_at) || "",
+        etiquetaEl: (fo && ((fo.tracking_info && (fo.tracking_info.created_at || fo.tracking_info.updated_at)) || fo.updated_at || fo.created_at)) || "",
+        _foKeys: (fo ? Object.keys(fo).join(",") + " | ti:" + Object.keys(fo.tracking_info || {}).join(",") : ""),
       });
     });
     if (arr.length < 50) break;
