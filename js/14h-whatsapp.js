@@ -8,7 +8,8 @@
      retornado / no entregado, el pedido queda marcado para avisar.
    El estado (avisado / retornado) se guarda en este navegador.
    ========================================================================= */
-const WA_KEY="waLabsEstado", WA_CFG_KEY="waLabsMensajes";
+const WA_KEY="waLabsEstado", WA_CFG_KEY="waLabsMensajes", WA_ENV_KEY="waLabsEnviado";
+const WA_ENVIADO0="¡Hola {nombre}! 😊\n\nTe contamos que tu pedido {orden} de Labs Nutrition fue despachado {cuando} con {correo}. 🚚\n\n📦 Código de seguimiento: {codigo}\n🔎 Podés seguirlo acá: {link}\n\nTe pedimos que estés atento/a a la llegada del paquete y, si podés, que haya alguien para recibirlo: la entrega depende del correo y, si no logran entregarlo, el envío puede volver al laboratorio.\n\nPor nuestras políticas, en ese caso coordinamos el reenvío con vos: a sucursal de correo es sin cargo, y a domicilio el costo del envío queda a tu cargo.\n\nCualquier duda o novedad, escribinos por acá y te ayudamos. ¡Muchas gracias por elegirnos! 💚";
 const WA_FALLIDO0="Hola {nombre}! 👋\n\nEntendemos tu problema. Chequeamos el envío y figura como retornado. Desconocemos el motivo por el que no pudo ser entregado, ya que la entrega depende del correo y es ajena al laboratorio.\n\nPor nuestras políticas internas, en estos casos las opciones de reenvío son:\n\n📦 A sucursal de correo: sin cargo.\n🏠 A domicilio: el costo del envío queda a tu cargo.\n\n¿Cuál preferís? Confirmanos también tu dirección completa, código postal y un teléfono de contacto, así coordinamos el reenvío.";
 let WA_LISTA=[], WA_TS=0, WA_BUSY=false, WA_TAB="avisar", WA_Q="", WA_DIAS=30, WA_ERR="", WA_MAIL_RES=null;
 function waEstado(){ try{ return JSON.parse(localStorage.getItem(WA_KEY))||{}; }catch(e){ return {}; } }
@@ -17,8 +18,14 @@ function waMarca(id,campo,v){ const e=waEstado(); e[id]=e[id]||{}; if(v) e[id][c
 function waMsgFallido(){ try{ return localStorage.getItem(WA_CFG_KEY)||WA_FALLIDO0; }catch(e){ return WA_FALLIDO0; } }
 function waNombre(p){ return (String(p.cliente||"").trim().split(/\s+/)[0]||""); }
 function waLink(p){ if(p.trackingUrl) return p.trackingUrl; return avLink({correo:p.correo,tracking:p.tracking}); }
+function waMsgEnviado(){ try{ return localStorage.getItem(WA_ENV_KEY)||WA_ENVIADO0; }catch(e){ return WA_ENVIADO0; } }
+function waCuando(p){ const d=waDias(p.enviadoEl); if(!p.enviadoEl||d<=0) return "el día de hoy"; if(d===1) return "ayer"; const f=new Date(p.enviadoEl); return "el "+String(f.getDate()).padStart(2,"0")+"/"+String(f.getMonth()+1).padStart(2,"0"); }
 function waTextoEnviado(p){
-  return avMensaje({cliente:p.cliente,ref:p.ref,empresa:"labs",tracking:p.tracking,correo:(p.correo||"el correo"),id:p.tnId});
+  let t=waMsgEnviado(); const l=waLink(p);
+  if(!l) t=t.split("\n").filter(x=>!x.includes("{link}")).join("\n");
+  const corr=String(p.correo||"").replace(/^Envío Nube - /,"").replace(/ a domicilio$/i,"").trim()||"el correo";
+  return t.replace(/\{nombre\}/g,waNombre(p)).replace(/\{orden\}/g,(String(p.ref).startsWith("#")?p.ref:"#"+p.ref))
+    .replace(/\{cuando\}/g,waCuando(p)).replace(/\{correo\}/g,corr).replace(/\{codigo\}/g,String(p.tracking||"").trim()).replace(/\{link\}/g,l);
 }
 function waTextoFallido(p){ return waMsgFallido().replace(/\{nombre\}/g,waNombre(p)); }
 function waEntregado(p){ return /deliver|entreg/i.test(p.envio+" "+p.foEstado); }
@@ -129,10 +136,12 @@ function waEditarMsg(){
   avCerrar();
   const ov=document.createElement("div"); ov.id="avOv";
   ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto";
-  ov.innerHTML=`<div class="card" style="max-width:560px;width:100%;padding:18px"><b>Mensaje de envío fallido</b>
-    <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Se usa {nombre}. El mensaje con el código de seguimiento se edita en Pedidos → Avisos de envío → "Mensaje y links". Se guarda en este navegador.</div>
-    <textarea id="waCfgM" rows="13" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:9px;font:inherit;background:var(--bg)">${esc(waMsgFallido())}</textarea>
-    <div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn sm ghost" onclick="try{localStorage.removeItem(WA_CFG_KEY)}catch(e){};avCerrar();toast('Restaurado')">Restaurar</button><button class="btn sm ghost" onclick="avCerrar()">Cancelar</button>
-    <button class="btn sm green" onclick="try{localStorage.setItem(WA_CFG_KEY,document.getElementById('waCfgM').value)}catch(e){};avCerrar();toast('Guardado')">Guardar</button></div></div>`;
+  const ta=(id,v,r)=>`<textarea id="${id}" rows="${r}" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:9px;font:inherit;background:var(--bg)">${esc(v)}</textarea>`;
+  ov.innerHTML=`<div class="card" style="max-width:600px;width:100%;padding:18px"><b>Mensajes de WhatsApp Labs</b>
+    <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Variables: {nombre} {orden} {cuando} {correo} {codigo} {link}. Si no hay link, esa línea se omite. Se guardan en este navegador.</div>
+    <span class="label">📦 Envío despachado (con código de seguimiento)</span>${ta("waCfgE",waMsgEnviado(),11)}
+    <span class="label" style="margin-top:10px;display:block">↩ Envío fallido / retornado</span>${ta("waCfgM",waMsgFallido(),9)}
+    <div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn sm ghost" onclick="try{localStorage.removeItem(WA_CFG_KEY);localStorage.removeItem(WA_ENV_KEY)}catch(e){};avCerrar();toast('Restaurados')">Restaurar</button><button class="btn sm ghost" onclick="avCerrar()">Cancelar</button>
+    <button class="btn sm green" onclick="try{localStorage.setItem(WA_CFG_KEY,document.getElementById('waCfgM').value);localStorage.setItem(WA_ENV_KEY,document.getElementById('waCfgE').value)}catch(e){};avCerrar();toast('Guardados')">Guardar</button></div></div>`;
   document.body.appendChild(ov);
 }
