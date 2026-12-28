@@ -966,4 +966,4 @@ async function fijarSku(sku,nombre){
   toast(sku+" → "+nombre.split(" ").slice(0,3).join(" "));
   previsualizarCarga();
 }
-const APP_VERSION="v55-agenda-auto-sin-repetidos";   // versión visible para saber qué archivo está corriendo
+const APP_VERSION="v56-etiquetas-respaldo-imagen";   // versión visible para saber qué archivo está corriendo

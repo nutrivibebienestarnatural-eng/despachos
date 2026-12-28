@@ -914,7 +914,7 @@ async function etiquetasVectorPDF(pedidos, opciones){
         const size=7, largo=font.widthOfTextAtSize(txt,size);
         hoja.drawText(txt, { x:ETQ_PT.w-margenDer/2+size*0.35, y:(ETQ_PT.h-largo)/2, size, font, color:rgb(0,0,0), rotate:degrees(90) });
       }
-    }catch(e){ console.warn("etiqueta vectorial:", p.ref, e); fallidas.push(p); }
+    }catch(e){ console.warn("etiqueta vectorial:", p.ref, e); p._motivoVec=String((e&&e.message)||e).slice(0,120); fallidas.push(p); }
   }
   return { bytes: out.getPageCount() ? await out.save() : null, paginas: out.getPageCount(), fallidas, total: con.length };
 }
@@ -943,7 +943,18 @@ async function pdfEtiquetasDelDia(){
   toast("Armando el PDF con "+arr.length+" etiquetas…");
   try{
     const r=await etiquetasVectorPDF(arr, {numerar:true});
-    if(!r.bytes){ toast("No pude armar ninguna etiqueta"); return; }
+    if(!r.bytes){
+      // la copia vectorial falló en TODAS: no dejo sin etiquetas, uso la versión imagen (misma que ya usa "bajar etiqueta 10×15")
+      const motivo=(r.fallidas[0]&&r.fallidas[0]._motivoVec)||"sin detalle";
+      try{
+        toast("Armando el PDF en versión imagen…");
+        const bytes=await etiqueta10x15Bytes(arr);
+        const hoy2=new Date(); const f2=String(hoy2.getDate()).padStart(2,"0")+"-"+String(hoy2.getMonth()+1).padStart(2,"0");
+        descargarBytesPDF(bytes, "etiquetas-"+f2+"-"+arr.length+"u-imagen.pdf");
+        toast("PDF listo ✓ "+arr.length+" etiquetas (versión imagen; la nítida falló: "+motivo+")");
+      }catch(e2){ console.error(e2); notify("⚠ No pude armar las etiquetas.\n\nMotivo (nítida): "+motivo+"\nMotivo (imagen): "+String((e2&&e2.message)||e2)+"\nVersión: "+APP_VERSION+"\n\nSacale captura."); }
+      return;
+    }
     const hoy=new Date(); const f=String(hoy.getDate()).padStart(2,"0")+"-"+String(hoy.getMonth()+1).padStart(2,"0");
     descargarBytesPDF(r.bytes, "etiquetas-"+f+"-"+r.paginas+"u.pdf");
     if(r.fallidas.length) notify("📄 PDF listo con "+r.paginas+" de "+r.total+" etiquetas.\n\nNo pude copiar estas (bajalas sueltas desde el pedido):\n"+r.fallidas.map(p=>"• "+(p.cliente||"")+" ("+numOrden(p)+")").join("\n"));
