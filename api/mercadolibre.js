@@ -263,7 +263,7 @@ async function traerNuevos(empresa, desde) {
     if (ship && ["shipped", "delivered", "cancelled"].includes(ship.status)) continue;
     if (ship && ship.logistic_type === "fulfillment") continue;   // Full: no es nuestro
     const p = mapearPedido(grupo, ship, empresa);
-    out.push({ ref: p.ref, cliente: p.cliente, items: p.items, ciudad: p.ciudad });
+    out.push({ ref: p.ref, cliente: p.cliente, items: p.items, ciudad: p.ciudad, envio: shipId ? String(shipId) : "", mlOrderIds: p.mlOrderIds });
   }
   return out;
 }

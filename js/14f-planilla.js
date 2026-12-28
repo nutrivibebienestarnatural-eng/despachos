@@ -13,7 +13,7 @@ async function plTraerML(){
     try{
       const r=await fetch("/api/mercadolibre?action=nuevos&empresa="+m+"&desde="+sumarDiasISO(hoyISO(),-30));
       const d=await r.json(); if(!r.ok||!d.ok){ out[m]=null; return; }
-      const s=new Set(); (d.pedidos||[]).forEach(p=>s.add(plDig(p.ref))); out[m]=s;
+      const s=new Set(); (d.pedidos||[]).forEach(p=>{ s.add(plDig(p.ref)); if(p.envio) s.add(plDig(p.envio)); (p.mlOrderIds||[]).forEach(i=>s.add(plDig(i))); }); out[m]=s;
     }catch(e){ out[m]=null; }
   }));
   return out;
@@ -21,7 +21,7 @@ async function plTraerML(){
 function plEnML(p,ml){
   if(canalDe(p)!=="ml_flex") return "—";
   const s=ml[p.empresa]; if(s===undefined||s===null) return "?";
-  const ids=[p.ref].concat(p.mlOrderIds||[]).map(plDig);
+  const ids=[p.ref,p.envio].concat(p.mlOrderIds||[]).filter(Boolean).map(plDig);
   return ids.some(i=>s.has(i))?"✓":"✗";
 }
 /* Semáforo del pedido: qué le falta para poder salir */

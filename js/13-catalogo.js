@@ -966,4 +966,4 @@ async function fijarSku(sku,nombre){
   toast(sku+" → "+nombre.split(" ").slice(0,3).join(" "));
   previsualizarCarga();
 }
-const APP_VERSION="v60-dashboard";   // versión visible para saber qué archivo está corriendo
+const APP_VERSION="v61-dashboard-cruce-envio";   // versión visible para saber qué archivo está corriendo
