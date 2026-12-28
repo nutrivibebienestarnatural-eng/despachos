@@ -17,7 +17,7 @@ const { kvGet, kvSet } = require("./_lib/kv");
 const MARCAS = [
   { id: "nutrivibe", nombre: "Nutrivibe" },
   { id: "suplemundo", nombre: "Suplemundo" },
-  { id: "nutrashop", nombre: "Nutrashop" },
+  { id: "sc", nombre: "Nutra Shop" },
 ];
 const MAX_VISTOS = 1500;
 

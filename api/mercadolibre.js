@@ -16,11 +16,7 @@ const { kvGet, kvSet } = require("./_lib/kv");
 const SELLER_ID = require("./_lib/sellerIds");
 const API_BASE = "https://api.mercadolibre.com";
 
-// En la app la marca se llama "sc" (Nutra Shop); su cuenta de ML se conectó como "nutrashop".
-const ALIAS_EMPRESA = { sc: "nutrashop" };
-
 async function tokenValido(empresa) {
-  empresa = ALIAS_EMPRESA[empresa] || empresa;
   const key = "ml_tokens:" + empresa;
   const t = await kvGet(key);
   if (!t || !t.refresh_token) {
