@@ -7,6 +7,7 @@
 /* Cada pantalla: id (lo que va en OPVIEW o el nombre del sub), nombre visible y la función que la dibuja */
 const SECCIONES=[
   {id:"hoy", nombre:"Hoy", icono:"🎯", subs:[
+    {id:"dashboard",    nombre:"📊 Dashboard",   fn:"vistaDashboard"},
     {id:"control",      nombre:"Tablero",        fn:"vistaControl"},
     {id:"controldia",   nombre:"Control del día",fn:"vistaControlDia"},
     {id:"hoy",          nombre:"Resumen del día",fn:"vistaHoy"},
@@ -115,6 +116,6 @@ function vistaOperador(){
   try{ pintarSidebar(); }catch(e){ logErr("menú", e); }
   if(OPVIEW==="preparar" && PREP_ID) return pantallaPreparar(PREP_ID);
   if(OPVIEW==="preparacion") return vistaPreparacion();        // vista previa del operador
-  if(!subPorId(OPVIEW)) OPVIEW="control";                      // al entrar, el tablero
+  if(!subPorId(OPVIEW)) OPVIEW="dashboard";                      // al entrar, el tablero
   return dibujarSub(OPVIEW);
 }
