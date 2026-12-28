@@ -44,6 +44,7 @@ const SECCIONES=[
     {id:"exportar",     nombre:"Exportar",       fn:"vistaExportar"},
     {id:"informes",     nombre:"Informes",       fn:"vistaInformes"},
     {id:"equivalencias",nombre:"Equivalencias",  fn:"vistaEquivalencias"},
+    {id:"duplicados",   nombre:"Repetidos",      fn:"vistaDuplicados"},
     {id:"cupones",      nombre:"Cupones",        fn:"vistaCupones"},
     {id:"panel",        nombre:"Panel viejo",    fn:"vistaPanel"},
   ]},
