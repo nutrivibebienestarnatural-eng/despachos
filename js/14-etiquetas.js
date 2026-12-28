@@ -1075,7 +1075,7 @@ function printPickeo(arr){
 function imprimirPickeo(id){ const p=PEDIDOS.find(x=>x.id===id)||((SIM&&SIM.id===id)?SIM:null); if(!p){ toast("No encontré el pedido"); return; } printPickeo([p]); }
 function pickeoPend(){ printPickeo(soloPedidos().filter(p=>p.estado==="pendiente")); }
 /* ---- REPORTE: pedidos de Mercado Libre que quedaron SIN etiqueta (ya guardados o recién traídos) ---- */
-function sinEtiquetaML(){ return soloPedidos().filter(p=>canalDe(p)==="ml_flex" && !p.etiquetaPdf && ["pendiente","preparado","asignado"].includes(p.estado)); }
+function sinEtiquetaML(){ return soloPedidos().filter(p=>canalDe(p)==="ml_flex" && !p.etiquetaPdf && !p.etiquetaNoDisp && ["pendiente","preparado","asignado"].includes(p.estado)); }
 function filasSinEtiqueta(arr){
   return arr.map(p=>({ref:String(p.ref||"").replace(/^#?/,"#"), marca:empresaObj(p.empresa).nombre, cliente:p.cliente||"",
     tel:p.tel||"", dir:[p.dir,p.ciudad,p.provincia].filter(Boolean).join(", "), items:p.items||"",
@@ -1160,7 +1160,7 @@ function pantallaEtiquetas(){
             <span style="font-weight:600;display:block">${esc(p.cliente||'—')} <span class="muted" style="font-weight:400">· N° ${esc(numOrden(p))}</span>${suc?` <span class="chip" style="background:#fff3cd;color:#7a5a00;font-weight:700">🏤 SUCURSAL</span>`:''}${p.etiquetaPdf?` <span class="chip" style="background:#d9f2e5;color:#0f6b40;font-weight:700">📎 ETIQUETA CORREO</span>`:''}</span>
             <span class="muted" style="font-size:13px;display:block;margin-top:2px">${esc(p.dir||'')}${p.ciudad?(' — '+esc(p.ciudad)):''}</span>
             <span class="muted" style="font-size:13px;display:block;margin-top:2px">${esc(p.items||'—')}</span>
-            ${(p.metodo==='correo'&&!p.etiquetaPdf)?`<span class="muted" style="font-size:12px;display:block;margin-top:2px;color:#a06a00">⚠ Falta el PDF del correo (adjuntalo acá →)</span>`:''}
+            ${(p.metodo==='correo'&&!p.etiquetaPdf&&!p.etiquetaNoDisp)?`<span class="muted" style="font-size:12px;display:block;margin-top:2px;color:#a06a00">⚠ Falta el PDF del correo (adjuntalo acá →)</span>`:''}${(p.etiquetaNoDisp&&!p.etiquetaPdf)?`<span class="muted" style="font-size:12px;display:block;margin-top:2px;color:#555">🚫 Etiqueta no disponible${p.etiquetaNoDispMotivo?(' · '+esc(p.etiquetaNoDispMotivo)):''} — sale con nuestra etiqueta</span>`:''}
           </span>
         </label>
         ${p.metodo==='correo'?(p.etiquetaPdf
@@ -1174,7 +1174,9 @@ function pantallaEtiquetas(){
         <div style="font-weight:600">${esc(p.cliente||'—')} <span class="muted" style="font-weight:400">· ${esc(nombreEmp(p.empresa))} · N° ${esc(numOrden(p))}</span></div>
         <div class="muted" style="font-size:13px;margin-top:2px">${esc(p.items||'—')}</div>
         <div style="font-size:12px;color:#7a5a00;margin-top:2px">${esc(p.etiquetaMotivo||(canalDe(p)==='ml_flex'?'ML todavía no generó la etiqueta':'Falta el PDF de la etiqueta del correo'))}</div>
-        ${canalDe(p)!=='ml_flex'?`<label class="btn sm ghost" style="margin-top:8px;margin-right:6px;cursor:pointer">📎 Adjuntar PDF<input type="file" accept="application/pdf" style="display:none" onchange="adjuntarEtiquetaCorreo('${p.id}',this.files[0])"></label>`:''}<button class="btn sm ghost" style="margin-top:8px" onclick="DB.update('${p.id}',{pasaManana:false}).then(pantallaEtiquetas)">Sacar de “mañana”</button>
+        ${canalDe(p)!=='ml_flex'?`<label class="btn sm ghost" style="margin-top:8px;margin-right:6px;cursor:pointer">📎 Adjuntar PDF<input type="file" accept="application/pdf" style="display:none" onchange="adjuntarEtiquetaCorreo('${p.id}',this.files[0])"></label>`:''}<button class="btn sm ghost" style="margin-top:8px" onclick="DB.update('${p.id}',{pasaManana:false,despacharEl:''}).then(pantallaEtiquetas)">Sacar de “mañana”</button>
+        <button class="btn sm ghost" style="margin-top:8px;margin-left:6px" onclick="marcarEtiquetaNoDisp('${p.id}',true)">🚫 Etiqueta no disponible</button>
+        <label class="muted" style="font-size:12px;display:inline-flex;gap:6px;align-items:center;margin-top:8px;margin-left:6px">📅 ${p.despacharEl?('Agendado '+fechaCorta(p.despacharEl)):'Agendar'} <input type="date" min="${hoyISO()}" value="${esc(p.despacharEl||'')}" onchange="agendarPedido('${p.id}',this.value)" style="padding:5px 7px;border:1px solid var(--border);border-radius:9px;font:inherit;background:var(--bg);font-size:12.5px"></label>
       </div>`).join(""); })()}
     ${arr.length?`<div style="position:sticky;bottom:16px;margin-top:18px">
       <button class="btn block" onclick="imprimirSeleccionadas()">${icon('printer')} Imprimir ${n} etiqueta${n===1?'':'s'}</button>
@@ -1185,8 +1187,8 @@ function selEtq(v){ SEL_ETQ={}; if(v) etqImprimibles().forEach(p=>SEL_ETQ[p.id]=
 function imprimirSeleccionadas(){ const arr=soloPedidos().filter(p=>SEL_ETQ[p.id]);
   if(!arr.length){ toast("Marcá al menos una etiqueta"); return; }
   const conPdf=arr.filter(p=>p.etiquetaPdf);
-  const sucSinPdf=arr.filter(p=>!p.etiquetaPdf && (p.correo||"")==="Punto de retiro");
-  const sinPdf=arr.filter(p=>!p.etiquetaPdf && (p.correo||"")!=="Punto de retiro");
+  const sucSinPdf=arr.filter(p=>!p.etiquetaPdf && !p.etiquetaNoDisp && (p.correo||"")==="Punto de retiro");
+  const sinPdf=arr.filter(p=>!p.etiquetaPdf && ((p.correo||"")!=="Punto de retiro" || p.etiquetaNoDisp));   // "etiqueta no disponible" sale con nuestra etiqueta
   if(sinPdf.length) printLabels(sinPdf);                       // nuestras etiquetas
   conPdf.forEach(p=>abrirEtiquetaPDF(p));                      // las del correo (PDF de Tienda Nube)
   if(conPdf.length) toast(conPdf.length+" con etiqueta del correo (se abren aparte)");

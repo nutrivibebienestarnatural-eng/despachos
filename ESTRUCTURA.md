@@ -29,7 +29,10 @@ api/                Lo que corre en el servidor de Vercel (claves secretas, nunc
 | `11-vistas.js` | Vistas del admin: Hoy, Pedidos, Listados, exportaciones, kanban |
 | `12-importar.js` | Importar pedidos: Tienda Nube, Mercado Libre, CSV y PDF |
 | `13-catalogo.js` | Catálogo, cupones, mínimos y lectura de etiquetas de ML |
+| `13b-equivalencias.js` | Pantalla **Equivalencias** (Más): la lista de qué producto es cada SKU / nombre de venta; corregir o quitar vínculos |
 | `14-etiquetas.js` | Carga de stock e impresión de etiquetas (incluida la térmica 10×15) |
+| `14d-agenda.js` | **Agenda**: pedidos con fecha de despacho (`despacharEl`), búsqueda de la etiqueta el día y control de que coincida con el pedido (avisa por cartel y Telegram) |
+| `14b-conteo.js` | **Conteo de estanterías** con la cámara del celular (link `?rol=conteo`): escanear, contar y guardar en Stock 1 o Stock 2 |
 | `15-arranque.js` | La simulación de demostración y el arranque de la app |
 
 Todos los archivos comparten el mismo ámbito: una función de `11-vistas.js` puede llamar a una de
@@ -43,6 +46,7 @@ archivo de lugar, puede romperse.
 | `tiendanube.js` | Trae pedidos de Tienda Nube y le avisa cuando se despachan |
 | `tn-auth.js` | Conexión (OAuth) con Tienda Nube |
 | `mercadolibre.js`, `ml-auth.js`, `ml-connect.js`, `ml-webhook.js` | Lo mismo para Mercado Libre |
+| `avisar-nuevos.js` | Aviso por Telegram de pedidos nuevos de Mercado Libre (Nutrivibe, Suplemundo, Nutrashop). Lo dispara un servicio externo cada pocos minutos con `?key=AVISOS_KEY`; solo avisa, no importa nada |
 | `telegram.js` | Manda fotos, textos y PDF al bot de Telegram |
 | `telegram-webhook.js`, `telegram-sync.js`, `telegram-fotos.js`, `telegram-correcciones.js` | Respuestas y sincronización con el bot |
 
@@ -77,9 +81,9 @@ Todo el menú sale de una sola lista, `SECCIONES`, en `js/09b-navegacion.js`:
 |---|---|
 | 🎯 Hoy | Tablero (inicio), Resumen del día, Preparar, Despacho, Checkout |
 | 📦 Pedidos | Todos, Entregas, Hoja de ruta, Zonas, Repickeo, Etiquetas |
-| 🗃️ Stock | Stock, Lo que salió, Mínimos, Cargar remito, Depósito |
+| 🗃️ Stock | Stock, 📷 Conteo, Lo que salió, Mínimos, Cargar remito, Depósito |
 | 💰 Plata | Cuenta, Facturar, Corte de caja, Cierre |
-| ⋯ Más | Listados, Consolidado, Exportar, Informes, Cupones, Panel viejo |
+| ⋯ Más | Listados, Consolidado, Exportar, Informes, Equivalencias, Cupones, Panel viejo |
 
 Para saltar a cualquier pantalla desde un botón: `onclick="irA('salidas')"`.
 
@@ -89,6 +93,18 @@ Para saltar a cualquier pantalla desde un botón: `onclick="irA('salidas')"`.
 |---|---|---|
 | Admin | usuario y contraseña | todo |
 | Operador / despacho | link `?rol=operador` o `?rol=despacho` | solo preparar y despachar |
+| Conteo | link `?rol=conteo` | solo la pantalla de conteo de estanterías |
+
+## Los dos stocks (depósitos)
+
+Hay dos stocks físicos: **Stock 1** (`principal`, el de siempre) y **Stock 2** (`stock2`). Los movimientos de los dos
+van a la colección `movs`; los del Stock 2 llevan `deposito:"stock2"` y los viejos no tienen ese campo (= Stock 1).
+`stockState()` sin argumento devuelve **solo el Stock 1**, así ninguna pantalla vieja mezcla los dos;
+`stockState("stock2")` da el otro. Los nombres visibles se cambian desde Conteo → ✏️ Renombrar.
+
+El **conteo** reemplaza: lo que se cuenta pasa a ser el stock de ese depósito. Se guarda un movimiento
+`tipo:"conteo"` con la diferencia con signo (`cant`), lo contado (`contado`), lo que había (`antes`) y quién contó.
+No cuenta como salida, así que no aparece en "Lo que salió" ni en el cierre.
 | Cadete | link `?rol=cadete` | sus entregas del día |
 | Cliente | link de seguimiento `?p=...` | el estado de su pedido |
 

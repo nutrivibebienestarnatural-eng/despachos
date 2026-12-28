@@ -29,7 +29,7 @@ async function vaciarStock(){
     if(!docs.length){ toast("No hay stock que vaciar"); return; }
     const main=stockRecord();
     toast("Limpiando "+docs.length+" registros… puede tardar 1 o 2 minutos, NO cierres la página");
-    await borrarMovs(()=>true);                              // borra también los movimientos de la colección nueva
+    await borrarMovs(m=>depDe(m)==="principal");             // borra también los de la colección nueva, pero NO los de otros depósitos
     const tareas=docs.map(d=> d.id===main.id ? {id:d.id,patch:{movs:[]}} : {id:d.id,patch:{tipo:"stock_viejo",movs:[]}});
     for(let i=0;i<tareas.length;i+=15){                       // tandas de 15 en paralelo
       await Promise.all(tareas.slice(i,i+15).map(t=>DB.update(t.id,t.patch)));
@@ -123,7 +123,8 @@ async function agregarMovs(arr){
       const st=stockState(); st.movs=(stockRecord()&&stockRecord().movs||[]).concat(movs); await persistStock(st, true);
     }
   } else {
-    const st=stockState(); st.movs=st.movs.concat(movs); await persistStock(st, true);
+    // reescribo TODOS los del documento (de todos los depósitos): stockState() trae solo uno y perdería los demás
+    const st=stockState(); st.movs=(stockRecord()&&stockRecord().movs||[]).concat(movs); await persistStock(st, true);
   }
 }
 /* Borra los movimientos que cumplan la condición (ej: deshacer el descuento de un pedido) */
@@ -140,9 +141,32 @@ async function borrarMovs(cond){
     await DB.update(r.id,{movs:quedan});
   }
 }
-function stockState(){
-  const r=stockRecord()||{}; let min={...(r.min||{})}, movs=(r.movs||[]).concat(MOVS_EXT);
-  if(r.data){ for(const k in r.data){ const v=r.data[k]||{};   // migra formato viejo
+/* ===== DEPÓSITOS: hay más de un stock físico =====
+   "principal" es el de siempre (todo lo viejo, sin campo deposito). Los demás guardan sus movimientos
+   en la misma colección "movs" con deposito:"<id>". stockState() sin argumento devuelve SOLO el principal,
+   así ninguna pantalla vieja mezcla lo de otro depósito. Los nombres se editan en el registro de stock. */
+const DEPOSITOS=[{id:"principal", nombre:"Stock 1"}, {id:"stock2", nombre:"Stock 2"}];
+const depDe=m=>(m&&m.deposito)||"principal";
+function nombreDeposito(id){ const r=stockRecord()||{}; return ((r.depNombres||{})[id]) || (DEPOSITOS.find(d=>d.id===id)||{}).nombre || id; }
+async function renombrarDeposito(id){
+  const v=prompt("Nombre para este stock:", nombreDeposito(id)); if(v===null||!v.trim()) return;
+  const r=stockRecord(); const depNombres=Object.assign({},(r&&r.depNombres)||{}); depNombres[id]=v.trim();
+  if(r) await DB.update(r.id,{depNombres}); else await DB.create({tipo:"stock",min:{},depNombres});
+  toast("Ahora se llama "+v.trim()); render();
+}
+/* Lo que suma o resta un movimiento: las salidas restan; el conteo trae su diferencia con signo */
+const movDelta=m=>m.tipo==="salida"?-m.cant:m.cant;
+/* Conteo físico: la cantidad contada pasa a ser el stock de ese depósito; se guarda la diferencia */
+async function registrarConteo(prod, contado, deposito, quien){
+  const antes=nivel(prod, stockState(deposito));
+  const delta=contado-antes;
+  await agregarMovs([{prod, tipo:"conteo", cant:delta, contado, antes, deposito, motivo:"Conteo"+(quien?" · "+quien:""), quien:quien||""}]);
+  return {antes, delta};
+}
+function stockState(deposito){
+  deposito=deposito||"principal";
+  const r=stockRecord()||{}; let min={...(r.min||{})}, movs=(r.movs||[]).concat(MOVS_EXT).filter(m=>depDe(m)===deposito);
+  if(r.data && deposito==="principal"){ for(const k in r.data){ const v=r.data[k]||{};   // migra formato viejo (era del stock principal)
     if(v.min) min[k]=v.min;
     if(v.cant) movs.push({ts:Date.now(),prod:k,tipo:"inicial",cant:v.cant,motivo:"Saldo inicial"}); } }
   return {min,movs,descontar:r.descontar,zonas:r.zonas,margen:r.margen,correoGestion:r.correoGestion};
@@ -150,7 +174,7 @@ function stockState(){
 function descuentoActivo(){ return stockState().descontar!==false; }
 async function toggleDescuento(){ const st=stockState(); st.descontar=!st.descontar;
   await persistStock(st); toast(st.descontar?"Descuento de stock activado":"Descuento de stock desactivado"); vistaStock(); }
-function nivel(prod,st){ return (st.movs||[]).filter(m=>m.prod===prod).reduce((s,m)=>s+(m.tipo==="salida"?-m.cant:m.cant),0); }
+function nivel(prod,st){ return (st.movs||[]).filter(m=>m.prod===prod).reduce((s,m)=>s+movDelta(m),0); }
 async function persistStock(st, conMovs){ const r=stockRecord();
   const data={min:st.min};
   if(conMovs) data.movs=st.movs;        // solo cuando hace falta reescribirlos (modo demo / reparación)

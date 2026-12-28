@@ -173,6 +173,7 @@ const EMPRESAS = [
   { id:"nutrivibe", nombre:"Nutrivibe",      canalDefault:"ml_flex", review:"" },
   { id:"sc",        nombre:"SC.CANDLE",      canalDefault:"tiendanube", review:"", fragil:true },   // velas: siempre FRÁGIL
   { id:"suplemundo", nombre:"Suplemundo",     canalDefault:"ml_flex", review:"" },
+  { id:"nutrashop",  nombre:"Nutrashop",      canalDefault:"ml_flex", review:"" },   // vende por Mercado Libre Flex; conectar en /api/ml-connect?empresa=nutrashop
 ];
 /* CANALES de venta (independientes de la empresa). costo = tarifa fija de envío */
 const CANALES = [
@@ -201,11 +202,14 @@ const canalDe    = p => (p&&p.canal) || empresaObj(p&&p.empresa).canalDefault;
 /* Formato de la etiqueta/pedido, para mostrar en el checklist además de Cadete/Correo */
 /* Pedido pendiente SIN etiqueta (de ML, o por correo sin el PDF del correo): queda aparte ("pasa para mañana"), fuera de las listas de cadete/correo y de preparar.
    Se lo vuelve a incluir si se lo saca de "mañana" a mano (pasaManana===false) o apenas aparece la etiqueta. */
-const esParaManana = p => !!p && p.pasaManana!==false && p.estado==="pendiente" && (canalDe(p)==="ml_flex" || p.metodo==="correo") && !p.etiquetaPdf;
+const hoyISO = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+/* Pedido AGENDADO para despachar otro día (despacharEl = "AAAA-MM-DD" futuro): no aparece en las listas de hoy hasta ese día. Ver js/14d-agenda.js */
+const agendadoFuturo = p => !!p && !!p.despacharEl && p.estado==="pendiente" && p.despacharEl>hoyISO();
+const esParaManana = p => !!p && (agendadoFuturo(p) || (p.pasaManana!==false && p.estado==="pendiente" && !p.etiquetaNoDisp && (canalDe(p)==="ml_flex" || p.metodo==="correo") && !p.etiquetaPdf));
 const formatoEnvio = p => (p&&p.pickit) ? "Pickit" : (canalDe(p)==="ml_flex" ? "Flex" : "Nube");
 /* Marcas que SIEMPRE salen de Bs As y por lo tanto SIEMPRE descuentan stock
    (no se eligen pedido por pedido, como sí pasa con Labs del interior). */
-function saleSiempreBsAs(empresa){ return empresa==="nutrivibe" || empresa==="suplemundo"; }
+function saleSiempreBsAs(empresa){ return empresa==="nutrivibe" || empresa==="suplemundo" || empresa==="nutrashop"; }
 /* Descuento de 500 en lo que se le paga al cadete (Cardinal) desde el lunes 28/9/2026. NO se descuenta del precio que se cobra a la marca. */
 const DESC_CADETE = 500, DESC_CADETE_DESDE = new Date(2026,8,28).getTime();
 const descCad = p => ((p&&p.creado)||0)>=DESC_CADETE_DESDE ? DESC_CADETE : 0;
@@ -451,6 +455,13 @@ function mejorProducto(nombreItem){
     if(score>bestScore){ bestScore=score; best=p; }
   }
   return (best && bestScore>=3) ? best : null;               // umbral para no matchear cualquier cosa
+}
+/* Producto del catálogo cuyo nombre es IGUAL al texto (sin tildes ni mayúsculas). Es lo único que se da por
+   seguro al importar sin que alguien lo confirme: si solo "se parece" (mejorProducto), queda como SUGERENCIA. */
+function productoExacto(nombre){
+  const n=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9ñ ]/g," ").replace(/\s+/g," ").trim();
+  const k=n(nombre); if(!k) return null;
+  return PRODUCTOS.find(p=>n(p.nombre)===k) || null;
 }
 const PROVINCIAS = ["CABA","Buenos Aires","Catamarca","Chaco","Chubut","Córdoba","Corrientes",
   "Entre Ríos","Formosa","Jujuy","La Pampa","La Rioja","Mendoza","Misiones","Neuquén","Río Negro",

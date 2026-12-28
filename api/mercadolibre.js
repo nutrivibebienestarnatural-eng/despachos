@@ -110,7 +110,7 @@ function mapearPedido(ordenes, ship, empresa) {
 
 async function traerPedidos(empresa, desde) {
   const t = await tokenValido(empresa);
-  const sellerId = SELLER_ID[empresa];
+  const sellerId = SELLER_ID[empresa] || t.user_id;   // marcas sin ID fijo (ej. Nutrashop): el de la cuenta conectada
   if (!sellerId) throw new Error("No tengo el ID de vendedor de ML de '" + empresa + "'. Falta agregarlo en api/mercadolibre.js (SELLER_ID).");
   const filtroFecha = desde ? `&order.date_created.from=${encodeURIComponent(desde + "T00:00:00.000-03:00")}` : "";
   const ordenes = [];
@@ -191,12 +191,52 @@ async function repararPedido(empresa, ids) {
   return out;
 }
 
+// Versión LIVIANA de traerPedidos para el aviso de pedidos nuevos (api/avisar-nuevos.js): mismas reglas
+// (pagos, sin enviar, agrupados por envío, sin Full) pero SIN bajar etiquetas, así se puede consultar seguido.
+async function traerNuevos(empresa, desde) {
+  const t = await tokenValido(empresa);
+  const sellerId = SELLER_ID[empresa] || t.user_id;   // marcas sin ID fijo (ej. recién conectadas): el de la cuenta conectada
+  if (!sellerId) throw new Error("No tengo el ID de vendedor de ML de '" + empresa + "'.");
+  const filtroFecha = desde ? `&order.date_created.from=${encodeURIComponent(desde + "T00:00:00.000-03:00")}` : "";
+  const ordenes = [];
+  for (let offset = 0; offset < 100; offset += 50) {
+    const r = await fetch(`${API_BASE}/orders/search?seller=${sellerId}&order.status=paid&sort=date_desc&limit=50&offset=${offset}${filtroFecha}`, { headers: mlHeaders(t.access_token) });
+    if (!r.ok) throw new Error("Mercado Libre respondió " + r.status + ": " + (await r.text()).slice(0, 160));
+    const results = (await r.json()).results || [];
+    ordenes.push(...results);
+    if (results.length < 50) break;
+  }
+  const grupos = new Map();
+  for (const o of ordenes) {
+    const shipId = o.shipping && o.shipping.id;
+    const key = shipId ? ("ship:" + shipId) : (o.pack_id ? ("pack:" + o.pack_id) : ("orden:" + o.id));
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(o);
+  }
+  const out = [];
+  for (const grupo of grupos.values()) {
+    const shipId = grupo.map(o => o.shipping && o.shipping.id).find(Boolean);
+    let ship = null;
+    if (shipId) {
+      try { const rs = await fetch(`${API_BASE}/shipments/${shipId}`, { headers: mlHeaders(t.access_token) }); if (rs.ok) ship = await rs.json(); } catch (e) { /* sigue sin detalle */ }
+    }
+    if (ship && ["shipped", "delivered", "cancelled"].includes(ship.status)) continue;
+    if (ship && ship.logistic_type === "fulfillment") continue;   // Full: no es nuestro
+    const p = mapearPedido(grupo, ship, empresa);
+    out.push({ ref: p.ref, cliente: p.cliente, items: p.items, ciudad: p.ciudad });
+  }
+  return out;
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     const empresa = ((req.query && req.query.empresa) || "").trim();
     if (!empresa) return res.status(400).json({ ok: false, error: "Falta ?empresa=" });
 
+    if (req.method === "GET" && req.query && req.query.action === "nuevos") {
+      return res.status(200).json({ ok: true, pedidos: await traerNuevos(empresa, req.query.desde) });
+    }
     if (req.method === "GET" && req.query && req.query.action === "reparar") {
       const ids = String(req.query.ids || "").split(",").map(x => x.replace(/\D/g, "")).filter(Boolean);
       if (!ids.length) return res.status(400).json({ ok: false, error: "Falta ?ids=" });

@@ -116,14 +116,17 @@ async function marcarTodasRevisadas(){
 /* Habilita un pedido para que el bot de Telegram se lo muestre a Claudia — hasta acá, aunque esté
    pendiente, sincronizarPedidosTelegram() no lo manda (queda esperando tu OK). */
 async function aprobarParaTelegram(id){
+  const p=PEDIDOS.find(x=>x.id===id);
+  if(p && faltaConfirmarProds(p)){ toast("Primero confirmá los productos de este pedido (✏️ Revisar / editar)"); return; }
   await DB.update(id,{telegramAprobado:true});
   toast("Aprobado ✓ ya se lo puede mostrar el bot");
   vistaControl();
 }
 async function aprobarTodasParaTelegram(){
-  const peds=ctlPedidos().filter(p=>p.estado==="pendiente" && !pedidoListoParaTelegram(p));
-  if(!peds.length) return;
-  if(!await askConfirm("¿Aprobar los "+peds.length+" pedidos de esta lista para que el bot se los muestre a Claudia?")) return;
+  const todos=ctlPedidos().filter(p=>p.estado==="pendiente" && !pedidoListoParaTelegram(p));
+  const peds=todos.filter(p=>!faltaConfirmarProds(p)), sinConf=todos.length-peds.length;
+  if(!peds.length){ if(sinConf) toast(sinConf+" pedido"+(sinConf===1?"":"s")+" con productos sin confirmar: revisalos primero"); return; }
+  if(!await askConfirm("¿Aprobar los "+peds.length+" pedidos de esta lista para que el bot se los muestre a Claudia?"+(sinConf?("\n\n("+sinConf+" quedan sin aprobar: tienen productos sin confirmar)"):""))) return;
   for(const p of peds) await DB.update(p.id,{telegramAprobado:true});
   toast(peds.length+" pedidos aprobados ✓");
   vistaControl();

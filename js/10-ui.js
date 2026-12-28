@@ -68,8 +68,9 @@ async function crearPedido(d){
   const emp=empresaObj(d.empresa);
   const id=await DB.create({tipo:"pedido",empresa:emp.id,canal:d.canal||emp.canalDefault,ref:d.ref||"",
     cliente:d.cliente,tel:d.tel||"",dir:d.dir||"",ciudad:d.ciudad||"",provincia:d.provincia||"",cp:d.cp||"",
-    etiquetaPdf:d.etiquetaPdf||"",etiquetaPdfNombre:d.etiquetaPdfNombre||"",etiquetaMotivo:d.etiquetaPdf?"":(d.etiquetaMotivo||""),nota:d.nota||"",zonaFija:(d.zonaFija!=null?d.zonaFija:""),
-    items:d.items||"",prods:(d.prods&&d.prods.length)?d.prods:prodsDesdeTexto(d.items||"").ok,origen:d.origen||r.origen,metodo:d.metodo||r.metodo,pickit:!!d.pickit,envio:d.envio||"",
+    despacharEl:d.despacharEl||"",etiquetaNoDisp:!!d.etiquetaNoDisp,etiquetaNoDispMotivo:d.etiquetaNoDisp?(d.etiquetaNoDispMotivo||"Etiqueta no disponible"):"",etiquetaPdf:d.etiquetaPdf||"",etiquetaPdfNombre:d.etiquetaPdfNombre||"",etiquetaMotivo:d.etiquetaPdf?"":(d.etiquetaMotivo||""),nota:d.nota||"",zonaFija:(d.zonaFija!=null?d.zonaFija:""),
+    items:d.items||"",prods:(d.prods&&d.prods.length)?d.prods:prodsDesdeTexto(d.items||"").ok.map(x=>({...x,reconocido:false,deTexto:true})),   // lo leído del texto queda SIN CONFIRMAR hasta que alguien lo revise
+    origen:d.origen||r.origen,metodo:d.metodo||r.metodo,pickit:!!d.pickit,envio:d.envio||"",
     correo:d.correo||"",tracking:d.tracking||"",tnId:d.tnId||"",mlId:d.mlId||"",mlOrderIds:d.mlOrderIds||[],cadete:"",estado:"pendiente",creado:Date.now(),
     eventos:[{estado:"pendiente",ts:Date.now(),nota:"Pedido creado"}]});
   return id;
@@ -109,6 +110,7 @@ function render(){
   const rolLink=q.get("rol");
   if(rolLink==="operador"||rolLink==="empleado"){ ROL="operador"; EMPLEADO=true; if(OPVIEW!=="despachar") OPVIEW="prepararhoy"; }
   else if(rolLink==="despacho"){ ROL="operador"; EMPLEADO=true; SOLO_FOTO=true; OPVIEW="despachar"; }   // link para quien solo saca fotos, sin pestañas ni navegación
+  else if(rolLink==="conteo"){ ROL="conteo"; const rb=$("#roleBtn"); if(rb) rb.style.display="none"; return vistaConteo(); }   // link para contar estanterías: solo esa pantalla
   else if(DB.modo==="firebase"){
     if(!AUTH_READY) return vistaCargando();
     if(!USER)       return vistaLogin();

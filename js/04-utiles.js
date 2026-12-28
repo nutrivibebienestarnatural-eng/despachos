@@ -55,7 +55,9 @@ async function archivoEtiqueta(file){
 }
 async function adjuntarEtiquetaCorreo(id,file){
   const dat=await archivoEtiqueta(file); if(!dat) return;
-  await DB.update(id,dat); toast("Etiqueta del correo adjuntada 📎"); vistaOperador();
+  await DB.update(id,Object.assign({etiquetaNoDisp:false},dat)); toast("Etiqueta del correo adjuntada 📎");
+  if(typeof verificarEtiquetaPedido==="function"){ try{ await verificarEtiquetaPedido(id,dat.etiquetaPdf); }catch(e){ logErr("auto",e); } }   // ¿la etiqueta es de este pedido?
+  vistaOperador();
 }
 /* ===== Foto del pedido preparado (control) ===== */
 // Se achica y comprime a JPEG para que entre en el documento de Firestore (límite 1 MB)

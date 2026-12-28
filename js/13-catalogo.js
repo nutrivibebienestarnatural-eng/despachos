@@ -17,16 +17,23 @@ function cargarProdsExtra(){
 // para el otro — el filtro de "Para aprobar" rige solo para los pedidos nuevos de acá en adelante.
 const TG_APROBACION_DESDE=new Date("2026-09-29T00:00:00-03:00").getTime();
 function pedidoListoParaTelegram(p){ return !!(p.telegramAprobado || (p.creado||0)<TG_APROBACION_DESDE); }
+/* Productos CONFIRMADOS = elegidos del catálogo o vinculados al importar. El texto de "referencia" del pedido (items)
+   NO cuenta: se interpreta a ojo y a veces se equivoca, y de ahí salía el lío con Telegram. Los pedidos anteriores al
+   filtro (TG_APROBACION_DESDE) siguen como siempre. */
+function prodsConfirmados(p){ const pr=(p&&p.prods)||[]; return pr.some(x=>x&&x.nombre&&x.cant>0) && pr.every(x=>x && x.reconocido!==false); }
+function faltaConfirmarProds(p){ return !!p && (p.creado||0)>=TG_APROBACION_DESDE && !prodsConfirmados(p); }
+/* lo que ve el bot: aprobado por vos Y con los productos confirmados */
+function pedidoParaBot(p){ return pedidoListoParaTelegram(p) && !faltaConfirmarProds(p); }
 async function sincronizarPedidosTelegram(){
   try{
     const aItem=p=>({ id:p.id, cliente:p.cliente||"", estado:p.estado,
       items:(()=>{ try{ return itemsPedido(p).map(it=>({nombre:it.prodNombre||it.nombre, cant:it.cant})); }catch(e){ return []; } })() });
     const todosPend=soloPedidos().filter(p=>p.estado==="pendiente");
-    const pendientes=todosPend.filter(pedidoListoParaTelegram).map(aItem);
+    const pendientes=todosPend.filter(pedidoParaBot).map(aItem);   // solo con productos confirmados (nunca el texto de referencia)
     const haceUnDia=Date.now()-24*3600*1000;
     // pedidos ya avanzados (preparado en adelante) de las últimas 24hs, para el modo "Chequear un
     // pedido" del bot — permite releer una foto de algo ya armado y avisar si en realidad está mal.
-    const preparados=soloPedidos().filter(p=>p.estado!=="pendiente"&&p.estado!=="anulado"&&(p.creado||0)>=haceUnDia).map(aItem);
+    const preparados=soloPedidos().filter(p=>p.estado!=="pendiente"&&p.estado!=="anulado"&&(p.creado||0)>=haceUnDia&&!faltaConfirmarProds(p)).map(aItem);
     // antes solo mandaba si detectaba un cambio (comparando una firma) — lo saco: es más seguro
     // mandar siempre la lista fresca cada 5 segundos que arriesgarse a un caso raro donde no se
     // detecte el cambio y el bot se quede con datos viejos sin que nadie note por qué.
@@ -41,7 +48,7 @@ async function avisarNuevosPedidosTelegram(peds){
   for(const p of peds){ try{ await DB.update(p.id,{telegramAvisoTs:Date.now()}); }catch(e){ logErr("auto",e); } }   // marco primero: si falla el envío, no lo reintento en loop
   const lista=peds.map(p=>{
     const its=(()=>{ try{ return itemsPedido(p); }catch(_){ return []; } })();
-    return "• "+(p.cliente||"—")+" — "+(its.map(x=>x.cant+"x "+x.prodNombre).join(", ")||"(sin productos)");
+    return "• "+(p.cliente||"—")+" — "+(its.map(x=>x.cant+"x "+x.prodNombre).join(", ")||"(sin productos)")+(faltaConfirmarProds(p)?"  ⚠ productos SIN CONFIRMAR (el bot no lo ve hasta confirmarlos)":"");
   }).join("\n");
   const texto="📋 "+peds.length+" pedido"+(peds.length===1?"":"s")+" nuevo"+(peds.length===1?"":"s")+" para Claudia — revisalos antes de aprobarlos:\n\n"+lista+"\n\nEntrá a Control → \"Para aprobar\" para darles el OK.";
   await enviarTelegram(texto);
@@ -486,7 +493,7 @@ function vistaStock(){
     <div class="card">
       ${movs.map(m=>`<div class="row" style="justify-content:space-between;padding:8px 0;border-top:.5px solid var(--border)">
         <span style="font-size:14px">${esc(m.prod)}${m.motivo?` <span class="muted">· ${esc(m.motivo)}</span>`:''}</span>
-        <span style="font-weight:700;color:${m.tipo==='salida'?'var(--red)':'var(--green)'}">${m.tipo==='salida'?'−':'+'}${m.cant}</span>
+        <span style="font-weight:700;color:${movDelta(m)<0?'var(--red)':'var(--green)'}">${movDelta(m)<0?'−':'+'}${Math.abs(m.cant)}</span>
       </div>`).join("")||empty('box','Sin movimientos todavía.')}
     </div>`;
 }
@@ -787,6 +794,12 @@ async function procesarEtiquetaMLArchivo(file){
       }
     }
   }catch(e){ console.warn("split etiquetas:", e); }
+  // Si la venta ya está cargada pero SIN etiqueta (ej. agendada para otro día), la etiqueta se le asigna a ESE pedido
+  // en vez de crear otro (js/14d-agenda.js). Si el pedido ya tiene etiqueta, todo sigue como siempre.
+  if(typeof asignarEtiquetasAExistentes==="function"){
+    const a=await asignarEtiquetasAExistentes(filas, paginasPorVenta, adj);
+    if(a.refs.size){ filas=filas.filter(f=>!a.refs.has(f.ref)); if(!filas.length) return {filas:[], yaAsignada:true, asignadas:a.n}; }
+  }
   // busco la venta en TODOS los pedidos (incluso archivados/entregados), no solo los activos
   const todos=PEDIDOS.filter(p=>p.tipo===undefined || p.cliente!==undefined);
   const refsActivas=new Set(soloPedidos().map(p=>p.ref).filter(Boolean));
@@ -823,7 +836,7 @@ async function leerEtiquetaML(archivos){
   if(typeof pdfjsLib==="undefined"){ toast("El lector de PDF no cargó, probá de nuevo"); return; }
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   toast(lista.length>1?("Leyendo "+lista.length+" etiquetas…"):"Leyendo la etiqueta…");
-  let leidas=0, sinReconocer=0, yaCargadas=0, repetidasEnPantalla=0, fulls=0;
+  let leidas=0, sinReconocer=0, yaCargadas=0, repetidasEnPantalla=0, fulls=0, asignadas=0;
   // ref → índice en IMP_FILAS. Arranca con lo que YA está en pantalla (de una tanda anterior de este
   // mismo import), así subir la misma etiqueta en dos tandas separadas (antes de guardar) no duplica la fila.
   const refsDeEsteLote=new Map();
@@ -831,6 +844,7 @@ async function leerEtiquetaML(archivos){
   for(const file of lista){
     try{
       const r=await procesarEtiquetaMLArchivo(file);
+      if(r.yaAsignada){ asignadas+=(r.asignadas||0); continue; }   // se le asignó a un pedido que ya estaba cargado
       if(r.sinReconocer){ sinReconocer++; continue; }
       if(r.filas && r.filas.length && r.filas.every(f=>f.full)){ fulls+=r.filas.length; continue; }   // FULL: lo despacha ML
       if(r.yaCargada){ yaCargadas++; continue; }
@@ -848,6 +862,7 @@ async function leerEtiquetaML(archivos){
     }catch(e){ console.error(e); sinReconocer++; }
   }
   if(!leidas){
+    if(asignadas){ toast(asignadas+" etiqueta"+(asignadas===1?"":"s")+" asignada"+(asignadas===1?"":"s")+" a su pedido ✓"); return; }
     if(repetidasEnPantalla && !sinReconocer) toast("Esa"+(repetidasEnPantalla===1?"":"s")+" venta"+(repetidasEnPantalla===1?"":"s")+" ya la"+(repetidasEnPantalla===1?"":"s")+" tenías en pantalla, no se duplicó");
     else if(yaCargadas && !sinReconocer) toast(lista.length>1?"Esas ventas ya estaban cargadas":"Esa venta ya está cargada");
     else toast("No reconocí "+(lista.length>1?"ninguna etiqueta":"la etiqueta")+". ¿Es el PDF de Mercado Libre?");
@@ -930,4 +945,4 @@ async function fijarSku(sku,nombre){
   toast(sku+" → "+nombre.split(" ").slice(0,3).join(" "));
   previsualizarCarga();
 }
-const APP_VERSION="v50-control-en-el-celu";   // versión visible para saber qué archivo está corriendo
+const APP_VERSION="v51-conteo-dos-stocks";   // versión visible para saber qué archivo está corriendo

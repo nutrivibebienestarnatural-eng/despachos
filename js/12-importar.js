@@ -68,13 +68,16 @@ async function traerTiendaNube(){
             if(sugeridoPorNombre && sugeridoPorNombre.nombre!==prod.nombre) prod=null;
           }
           const pn=packDeNombre(x.nombre); if(!conflicto) x.cant=x.cant*pn.n;   // "Pack x3 ..." → multiplica (salvo que ya esté en duda)
-          if(!prod && !conflicto) prod=mejorProducto(pn.nombre);   // en conflicto no adivino de nuevo: que lo confirme una persona
+          // solo es seguro si el nombre es IGUAL a un producto del catálogo; si apenas "se parece" queda como
+          // sugerencia (un botón para confirmar), nunca como producto reconocido: así no descuenta uno equivocado.
+          let sugNombre="";
+          if(!prod && !conflicto){ prod=productoExacto(pn.nombre); if(!prod && pn.n===1 && !/\+/.test(pn.nombre)){ const sg=mejorProducto(pn.nombre); if(sg) sugNombre=sg.nombre; } }
           // si hubo conflicto con el pack aprendido (el nombre no tenía pinta de pack pero el SKU sí
           // tiene un multiplicador guardado), NO guardo ese sku en el pedido: si no, en cualquier otra
           // pantalla (Preparación, descuento de stock) se vuelve a buscar por sku, encuentra el mismo
           // pack viejo y multiplica de nuevo — aunque acá ya hayamos guardado bien la cantidad real.
           if(prod) prods.push({nombre:prod.nombre, cant:x.cant, sku:conflicto?"":x.sku, reconocido:true, ...(conflicto?{noPack:true}:{})});
-          else { todos=false; prods.push({nombre:x.nombre, nomML:x.nombre, cant:x.cant, sku:conflicto?"":x.sku, reconocido:false, ...(conflicto?{noPack:true}:{})}); }
+          else { todos=false; prods.push({nombre:x.nombre, nomML:x.nombre, cant:x.cant, sku:conflicto?"":x.sku, reconocido:false, ...(sugNombre?{sugerido:sugNombre}:{}), ...(conflicto?{noPack:true}:{})}); }
         });
         f.prods=prods; f.items=prods.map(p=>p.cant+"x "+p.nombre).join(" · ");
         if(!todos) f.prodsDudosos=true;
@@ -155,13 +158,16 @@ async function traerMercadoLibre(){
             if(sugeridoPorNombre && sugeridoPorNombre.nombre!==prod.nombre) prod=null;
           }
           const pn=packDeNombre(x.nombre); if(!conflicto) x.cant=x.cant*pn.n;   // "Pack x3 ..." → multiplica (salvo que ya esté en duda)
-          if(!prod && !conflicto) prod=mejorProducto(pn.nombre);
+          // solo es seguro si el nombre es IGUAL a un producto del catálogo; si apenas "se parece" queda como
+          // sugerencia (un botón para confirmar), nunca como producto reconocido: así no descuenta uno equivocado.
+          let sugNombre="";
+          if(!prod && !conflicto){ prod=productoExacto(pn.nombre); if(!prod && pn.n===1 && !/\+/.test(pn.nombre)){ const sg=mejorProducto(pn.nombre); if(sg) sugNombre=sg.nombre; } }
           // si hubo conflicto con el pack aprendido (el nombre no tenía pinta de pack pero el SKU sí
           // tiene un multiplicador guardado), NO guardo ese sku en el pedido: si no, en cualquier otra
           // pantalla (Preparación, descuento de stock) se vuelve a buscar por sku, encuentra el mismo
           // pack viejo y multiplica de nuevo — aunque acá ya hayamos guardado bien la cantidad real.
           if(prod) prods.push({nombre:prod.nombre, cant:x.cant, sku:conflicto?"":x.sku, reconocido:true, ...(conflicto?{noPack:true}:{})});
-          else { todos=false; prods.push({nombre:x.nombre, nomML:x.nombre, cant:x.cant, sku:conflicto?"":x.sku, reconocido:false, ...(conflicto?{noPack:true}:{})}); }
+          else { todos=false; prods.push({nombre:x.nombre, nomML:x.nombre, cant:x.cant, sku:conflicto?"":x.sku, reconocido:false, ...(sugNombre?{sugerido:sugNombre}:{}), ...(conflicto?{noPack:true}:{})}); }
         });
         f.prods=prods; f.items=prods.map(p=>p.cant+"x "+p.nombre).join(" · ");
         if(!todos) f.prodsDudosos=true;
@@ -318,6 +324,8 @@ function impVal(f){ return f.metodo==="cadete"?"cadete":((f.correo||"")==="Punto
 async function adjuntarEtiquetaImport(i,file){
   const dat=await archivoEtiqueta(file); if(!dat) return;
   Object.assign(IMP_FILAS[i],dat); toast("Etiqueta del correo adjuntada 📎"); mostrarPreviewImport();
+  if(typeof etiquetaProblemas==="function"){ try{ const pr=await etiquetaProblemas(IMP_FILAS[i]);
+    if(pr.length) notify("⚠ LA ETIQUETA NO CUADRA\n\n"+(IMP_FILAS[i].cliente||"—")+"\n\n• "+pr.join("\n• ")+"\n\nRevisá que sea la etiqueta de este pedido."); }catch(e){ logErr("auto",e); } }
 }
 /* Abre el editor para enseñarle al sistema qué descuenta un pack o producto no reconocido */
 let ENS_CTX=null;
@@ -435,6 +443,16 @@ async function verHojaDetalle(i){
     ov.onkeydown=e=>{ if(e.key==="Escape") ov.remove(); };
   }catch(e){ console.warn("hoja detalle:",e); toast("No pude mostrar la hoja 2"); }
 }
+/* Un clic: confirma que el producto sugerido es el correcto. Queda aprendido por SKU (o por nombre) y no vuelve a preguntar. */
+async function confirmarSugerido(fi,pi){
+  const f=IMP_FILAS[fi]; const x=f&&f.prods&&f.prods[pi]; if(!x||!x.sugerido) return;
+  try{ await aprenderPack(x.sku, x.nomML||x.nombre, [{prod:x.sugerido, cant:1}]); }
+  catch(e){ logErr("auto",e); toast("No pude guardar el vínculo, probá de nuevo"); return; }
+  x.nombre=x.sugerido; x.reconocido=true; delete x.sugerido;
+  f.items=f.prods.map(p=>p.cant+"x "+p.nombre).join(" · ");
+  toast("Vinculado ✓ No te vuelvo a preguntar por esto");
+  mostrarPreviewImport();
+}
 function editarProdImport(fi,pi){
   const f=IMP_FILAS[fi]; if(!f) return;
   const x=(pi>=0 && f.prods && f.prods[pi]) ? f.prods[pi] : null;
@@ -530,6 +548,7 @@ function mostrarPreviewImport(){
       <div class="row" style="gap:8px;margin-bottom:6px">
         <button class="btn sm ghost" onclick="selImp(true)">Marcar todos</button>
         <button class="btn sm ghost" onclick="selImp(false)">Ninguno</button>
+        <label class="muted" style="font-size:12.5px;display:flex;gap:6px;align-items:center;margin-left:6px">📅 Agendar los marcados para <input type="date" min="${hoyISO()}" onchange="agendarLoteImport(this.value)" style="${selStyle}"></label>
       </div>
       ${IMP_FILAS.map((f,i)=>{ const an=anilloDe(f); const elegis=(an.n===9)||((f.correo||"")==="Punto de retiro"); const esCorreo=f.metodo==="correo";
         const envioChip = f.pickit ? {t:"📦 Pickit · "+fmtAr(pickitPrecio()),bg:"var(--amber-weak)",c:"var(--amber)"}
@@ -571,7 +590,7 @@ function mostrarPreviewImport(){
                 if(esPackReal){ return `<div style="font-size:13.5px;margin-top:3px">📦 <b>${esc(x.nomML||x.nombre)}</b> <span class="muted">→ descuenta:</span> ${comps.map(c=>c.cant*(x.cant||1)+"× "+esc(c.nombre)+stockChipImport(c.nombre)).join(", ")}
                   <button class="btn sm ghost" style="padding:2px 8px;font-size:11px" onclick="enseniarPack(${i},${pi})">editar pack</button> ${corregir}</div>`; }
                 if(esPackND){ return `<div style="font-size:13.5px;margin-top:3px;padding:6px 8px;background:#fff3cd;border-radius:7px">⚠ <b>${esc(x.nomML||x.nombre)}</b> parece un pack. <button class="btn sm" style="padding:3px 10px;font-size:12px" onclick="enseniarPack(${i},${pi})">Enseñar qué descuenta</button> ${corregir}</div>`; }
-                if(!x.reconocido && !esAliasSimple){ return `<div style="font-size:13.5px;margin-top:3px;padding:8px 10px;background:#ffe8e8;border-radius:7px">⚠ <b>${esc(x.nomML||("SKU "+x.sku))}</b>${x.sku?` <span class="muted">(SKU ${esc(x.sku)})</span>`:''} — no lo reconozco. <button class="btn sm" style="padding:3px 10px;font-size:12px" onclick="enseniarPack(${i},${pi})">Vincular a mi producto</button> ${corregir}<div class="muted" style="font-size:11px;margin-top:3px">"Vincular" lo enseña para siempre por este SKU. "✎ corregir" cambia solo este pedido (si la etiqueta mezcló el producto de otro cliente).</div></div>`; }
+                if(!x.reconocido && !esAliasSimple){ return `<div style="font-size:13.5px;margin-top:3px;padding:8px 10px;background:#ffe8e8;border-radius:7px">⚠ <b>${esc(x.nomML||("SKU "+x.sku))}</b>${x.sku?` <span class="muted">(SKU ${esc(x.sku)})</span>`:''} — no lo reconozco. ${x.sugerido?`<div style="margin:6px 0"><button class="btn sm green" style="padding:5px 12px;font-size:12.5px" onclick="confirmarSugerido(${i},${pi})">✓ Es: ${esc(x.sugerido)}</button> <span class="muted" style="font-size:11px">si es otro, usá "Vincular"</span></div>`:''}<button class="btn sm" style="padding:3px 10px;font-size:12px" onclick="enseniarPack(${i},${pi})">Vincular a mi producto</button> ${corregir}<div class="muted" style="font-size:11px;margin-top:3px">"Vincular" lo enseña para siempre por este SKU. "✎ corregir" cambia solo este pedido (si la etiqueta mezcló el producto de otro cliente).</div></div>`; }
                 // mismo cuidado que en itemsPedido: si ya quedó guardado un nombre de catálogo válido y
                 // DISTINTO al del alias por SKU, confío en ese (el mismo SKU corto puede significar otra
                 // cosa en otro pedido — pasó con "CURC") en vez de pisarlo con el vínculo aprendido
@@ -590,6 +609,8 @@ function mostrarPreviewImport(){
                 <option value="correo" ${impVal(f)==='correo'?'selected':''}>📮 Correo a domicilio</option>
                 <option value="sucursal" ${impVal(f)==='sucursal'?'selected':''}>🏤 Correo a sucursal</option>
               </select>
+              <label class="muted" style="font-size:12.5px;display:flex;gap:6px;align-items:center">📅 Despachar el <input type="date" min="${hoyISO()}" value="${esc(f.despacharEl||'')}" onchange="IMP_FILAS[${i}].despacharEl=this.value;mostrarPreviewImport()" style="${selStyle}"></label>
+              ${(!f.etiquetaPdf && !f.full && (f.canal==="ml_flex"||f.metodo==="correo"))?`<label class="muted" style="font-size:12.5px;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${f.etiquetaNoDisp?'checked':''} onchange="IMP_FILAS[${i}].etiquetaNoDisp=this.checked;mostrarPreviewImport()" style="width:18px;height:18px"> 🚫 Etiqueta no disponible</label>`:''}
               ${esCorreo?`<label class="btn sm ghost" style="cursor:pointer;flex:0 0 auto">${f.etiquetaPdf?'📎 Cambiar PDF':'📎 PDF correo'}<input type="file" accept="application/pdf" style="display:none" onchange="adjuntarEtiquetaImport(${i},this.files[0])"></label>`:''}
             </div>
           </div>
@@ -646,6 +667,8 @@ async function leerPDF(file){
     pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     const texto=await pdfTexto(file);
     IMP_FILAS=parsePDF(texto);
+    // Etiqueta de Mercado Libre (Punto de Despacho): no trae "Orden #", trae "Venta: <id>"
+    if(!IMP_FILAS.length && /Venta:\s*\d{8,}/.test(texto)) IMP_FILAS=parsePDFML(await pdfPaginas(file));
     if(!IMP_FILAS.length){ toast("No encontré órdenes en el PDF"); return; }
     mostrarPreviewImport();
   }catch(e){ toast("No pude leer el PDF"); }
@@ -669,6 +692,62 @@ async function pdfTexto(file){
     });
   }
   return lineas.join("\n");
+}
+/* Texto de cada página como "celdas": ítems de la misma línea que están pegados. Si hay un hueco grande
+   (otra columna) arranca una celda nueva. La etiqueta de ML es A4 y la hoja 2 tiene dos columnas. */
+async function pdfPaginas(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const pags=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await (await pdf.getPage(p)).getTextContent();
+    const it=tc.items.map(i=>({x:i.transform[4],y:i.transform[5],w:i.width||0,s:i.str}));
+    it.sort((a,b)=>(Math.round(b.y/3)-Math.round(a.y/3))||(a.x-b.x));
+    const L=[]; let cy=null,cell="",endx=0;
+    const push=()=>{ const t=cell.replace(/\s+/g," ").trim(); if(t) L.push(t); cell=""; };
+    it.forEach(i=>{ const yy=Math.round(i.y/3);
+      if(cy!==null && (yy!==cy || i.x-endx>15)) push();
+      cell+=i.s; endx=i.x+i.w; cy=yy; });
+    push();
+    pags.push(L);
+  }
+  return pags;
+}
+/* Etiquetas de Mercado Libre (Punto de Despacho): hoja 1 = etiqueta con destino, hoja 2 = identificación
+   del producto. Se juntan por número de venta. */
+function parsePDFML(pags){
+  const ventas={};
+  pags.forEach(L=>{
+    const txt=L.join("\n"); const mv=txt.match(/Venta:\s*(\d{8,})/); if(!mv) return;
+    const v=ventas[mv[1]]||(ventas[mv[1]]={});
+    if(/Domicilio:/.test(txt)){
+      const iDom=L.findIndex(l=>/^Domicilio:/.test(l));
+      const cli=(iDom>0?L[iDom-1]:"").replace(/\s*\([^)]*\)\s*$/,"").trim();
+      const dir=(L[iDom]||"").replace(/^Domicilio:\s*/,"").trim();
+      const cp=((txt.match(/CP:\s*(\d{3,4})/)||[])[1])||"";
+      const mc=txt.match(/Ciudad de destino:\s*(.+?)\s*\(([^)]+)\)/);
+      const ciu=mc?mc[1].trim():((txt.match(/Ciudad de destino:\s*(.+)/)||[])[1]||"").trim();
+      const prov=mc?mc[2].trim():"";
+      Object.assign(v,{cli,dir,cp,ciu,prov});
+    }
+    if(/Cantidad:/.test(txt)){
+      const cant=+((txt.match(/Cantidad:\s*(\d+)/)||[])[1])||1;
+      const iV=L.findIndex(l=>/^Venta:/.test(l));
+      const cli=L.slice(iV+1).find(l=>!/^(Cantidad|Sabor|Color|Talle|Variante)\s*:/i.test(l))||"";
+      // nombre del producto: celda larga que no es un rótulo, el código, ni el comprador
+      const rot=/^(Identifi|Producto$|Despacha|Venta:|Cantidad:|Sabor:|Color:|Talle:|Variante:)/i;
+      const cand=L.filter(l=>!rot.test(l) && l!==cli && !/^[A-Z0-9]{20,}$/.test(l));
+      const nom=cand.sort((a,b)=>b.length-a.length)[0]||"";
+      Object.assign(v,{cant,nom,cli2:cli});
+    }
+  });
+  return Object.entries(ventas).filter(([,v])=>v.dir||v.nom).map(([id,v])=>{
+    const prov=v.prov||"", loc=v.ciu||"", dir=v.dir||"", cp=v.cp||"";
+    const r=sugerirRuta(prov,loc);
+    return {empresa:IMP_EMPRESA, ref:"#"+id, mlOrderIds:[id], canal:"ml_flex", cliente:v.cli||v.cli2||"", tel:"",
+      dir, ciudad:loc, provincia:prov, cp, items:(v.cant||1)+"x "+(v.nom||""),
+      metodo:"correo", correo:"Punto de Despacho", origen:(r&&r.origen)||"bsas"};
+  });
 }
 function parsePDF(text){
   // Si el primer producto tiene un nombre largo, Tiendanube parte el titulo en dos renglones:
@@ -999,13 +1078,13 @@ function verMovsProd(nombre){ nombre=decodeURIComponent(nombre); STOCK_DET=(STOC
 function movsProdHTML(prod,st){
   const movs=(st.movs||[]).filter(m=>m.prod===prod).sort((a,b)=>(b.ts||0)-(a.ts||0));
   if(!movs.length) return '<div class="hint" style="margin-top:8px">Sin movimientos.</div>';
-  let saldo=movs.reduce((s,m)=>s+(m.tipo==="salida"?-m.cant:m.cant),0);
+  let saldo=movs.reduce((s,m)=>s+movDelta(m),0);
   const filas=movs.map(m=>{
-    const esSal=m.tipo==="salida";
+    const esSal=movDelta(m)<0;
     const linea=`<div style="padding:7px 0;border-top:.5px solid var(--border);font-size:12.5px">
       <div class="row" style="justify-content:space-between;gap:8px">
         <span style="min-width:0">${esSal?"↓":"↑"} <b>${esc(m.cliente||m.motivo||(esSal?"Salida":"Entrada"))}</b></span>
-        <span style="flex:0 0 auto;font-weight:700;color:${esSal?'#e5484d':'var(--green)'}">${esSal?"−":"+"}${m.cant}</span>
+        <span style="flex:0 0 auto;font-weight:700;color:${esSal?'#e5484d':'var(--green)'}">${esSal?"−":"+"}${Math.abs(m.cant)}</span>
       </div>
       <div class="muted" style="font-size:11.5px;margin-top:1px">
         ${m.ts?new Date(m.ts).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):""}

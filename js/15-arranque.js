@@ -93,6 +93,14 @@ function vistaSimulacion(){
   if(esCliente){
     if(DB.modo!=="firebase") DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); render(); });
     render();                                  // vistaCliente lee su pedido con DB.get
+  } else if(rolInit==="conteo" && DB.modo==="firebase"){
+    // conteo de estanterías por link: sesión anónima, solo necesita el catálogo y el stock (sin Telegram)
+    AUTH_READY=true;
+    const arrancar=()=>{ if(!SUBSCRITO){ SUBSCRITO=true; DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); render(); }); } render(); };
+    firebase.auth().signInAnonymously()
+      .then(arrancar)
+      .catch(e=>{ console.warn("anonimo:", e); arrancar();
+        setTimeout(()=>toast("No pude entrar con este link. Avisale al admin: falta activar el acceso anónimo en Firebase."),1200); });
   } else if((rolInit==="operador"||rolInit==="empleado"||rolInit==="despacho") && DB.modo==="firebase"){
     // empleada por link: sin login propio. Firestore igual pide sesión, así que entro como anónimo.
     AUTH_READY=true;

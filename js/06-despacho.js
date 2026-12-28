@@ -34,7 +34,7 @@ function vistaControl(){
   peds.forEach(p=>cnt[ctlEstado(p)]++);
   const conFoto=by(p=>p.fotoPrep && !(p.despachoAviso&&!p.despachoAvisoVisto)).length;
   const sinFotoSalida=by(p=>!p.fotoPrep && ["preparado",...CTL_EN_CAMINO].includes(p.estado));
-  const sinProd=by(p=>["pendiente","preparado"].includes(p.estado) && ((()=>{ try{ return !itemsPedido(p).length; }catch(_){ return true; } })() || (p.prods||[]).some(x=>x&&x.reconocido===false)));
+  const sinProd=by(p=>["pendiente","preparado"].includes(p.estado) && ((()=>{ try{ return !itemsPedido(p).length; }catch(_){ return true; } })() || (p.prods||[]).some(x=>x&&x.reconocido===false) || faltaConfirmarProds(p)));
   const pct=(a,b)=>b?Math.round(a*100/b):0;
   const totalAct=cnt.faltan+cnt.listos+cnt.mal;
   const avance=pct(cnt.listos+cnt.camino+cnt.entregados, peds.length);
@@ -70,6 +70,7 @@ function vistaControl(){
     sinprod:{t:"❓ Productos sin cargar o sin reconocer", arr:sinProd},
     revisar:{t:"📷 Fotos sin revisar", arr:by(p=>p.fotoPrep && !p.fotoRevisada)},
     aprobar:{t:"📋 Para aprobar (todavía no los ve Claudia)", arr:by(p=>p.estado==="pendiente" && !pedidoListoParaTelegram(p))},
+    claudia:{t:"🤖 Con Claudia (ya los ve el bot de Telegram)", arr:by(p=>p.estado==="pendiente" && pedidoParaBot(p))},
   };
   const L=listas[CTL_LISTA]||listas.faltan;
   const filaAprobar=p=>{ const its=(()=>{ try{ return itemsPedido(p); }catch(_){ return []; } })();
@@ -77,8 +78,9 @@ function vistaControl(){
       <div style="min-width:0;flex:1">
         <div style="font-weight:650">${esc(p.cliente||'—')} <span class="muted" style="font-weight:400;font-size:12px">· ${esc(numOrden(p))} · ${esc(nombreEmp(p.empresa))}</span></div>
         <div style="font-size:12.5px;color:var(--text-2);margin-top:2px">${its.map(x=>x.cant+"× "+esc(x.prodNombre)).join(" · ")||'<span style="color:var(--red)">sin productos</span>'}</div>
+        ${faltaConfirmarProds(p)?`<div style="font-size:12.5px;margin-top:6px;padding:6px 9px;border-radius:8px;background:#ffe8e8;color:#c62828">⚠ Productos sin confirmar: el bot no los toma del texto. Confirmalos en “Revisar / editar”.</div>`:''}
         <div class="row" style="gap:6px;margin-top:8px">
-          <button class="btn sm green" onclick="aprobarParaTelegram('${p.id}')">✅ Aprobar para Claudia</button>
+          ${faltaConfirmarProds(p)?'':`<button class="btn sm green" onclick="aprobarParaTelegram('${p.id}')">✅ Aprobar para Claudia</button>`}
           <button class="btn sm ghost" onclick="cambiarRuta('${p.id}')">✏️ Revisar / editar</button>
         </div>
       </div>
@@ -126,6 +128,19 @@ function vistaControl(){
 
     <div style="height:10px;border-radius:6px;background:var(--bg-2);overflow:hidden;display:flex;margin-bottom:14px;border:.5px solid var(--border)">
       ${[["entregados","var(--text-3)"],["camino","var(--accent)"],["listos","var(--green)"],["faltan","var(--amber)"],["mal","var(--red)"]].map(([k,c])=>cnt[k]?`<div title="${k}" style="width:${pct(cnt[k],peds.length)}%;background:${c}"></div>`:'').join("")}
+    </div>
+    <div class="card" style="margin-bottom:12px;padding:12px">
+      <div class="muted" style="font-size:11.5px;margin-bottom:8px;font-weight:700;letter-spacing:.04em">CÓMO VAN LOS PEDIDOS CON CLAUDIA · de izquierda a derecha</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
+        ${[["1 · Confirmar productos",sinProd.length,"sinprod","var(--red)","Revisalos: el bot no los ve"],
+           ["2 · Aprobar",listas.aprobar.arr.filter(p=>!faltaConfirmarProds(p)).length,"aprobar","var(--amber)","Listos para darle a Claudia"],
+           ["3 · Claudia prepara",listas.claudia.arr.length,"claudia","var(--accent)","Ya los ve en Telegram"],
+           ["4 · Revisar fotos",listas.revisar.arr.length,"revisar","var(--green)","Foto lista, falta tu OK"]].map(([t,n,k,c,sub])=>`
+          <div onclick="CTL_LISTA='${k}';vistaControl()" style="cursor:pointer;border:1.5px solid ${n?c:'var(--border)'};border-radius:12px;padding:10px 12px;${CTL_LISTA===k?'background:var(--bg-2);':''}">
+            <div style="font-size:11.5px;font-weight:700;color:var(--text-2)">${t}</div>
+            <div style="font-size:28px;font-weight:800;line-height:1.1;color:${n?c:'var(--text-3)'}">${n}</div>
+            <div class="muted" style="font-size:11px">${n?sub:'Nada pendiente 👍'}</div></div>`).join("")}
+      </div>
     </div>
     <div class="kpis">
       ${kpi(listas.aprobar.arr.length,"📋 Para aprobar (Claudia no los ve)",listas.aprobar.arr.length?"var(--red)":"var(--text-3)","aprobar")}
@@ -503,7 +518,7 @@ function abrirEtiquetaPDF(p){
 }
 /* Código corto para reportes: LABS#0004554 / NUTRI#... / FULLMI#... según la empresa */
 function codigoOrden(p){
-  const pre = p.empresa==="labs" ? "LABS" : p.empresa==="nutrivibe" ? "NUTRI" : p.empresa==="sc" ? "SC" : "FULLMI";
+  const pre = p.empresa==="labs" ? "LABS" : p.empresa==="nutrivibe" ? "NUTRI" : p.empresa==="sc" ? "SC" : p.empresa==="nutrashop" ? "NSHOP" : "FULLMI";
   const num = ((p&&p.ref)||"").replace(/\D/g,"");
   if(num) return pre+"#"+num.padStart(7,"0");
   return pre+"#"+String(p&&p.id||"").slice(-6).toUpperCase();
