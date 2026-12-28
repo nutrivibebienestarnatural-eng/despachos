@@ -27,6 +27,7 @@ function waFlag(p,st){
   if(st.retornado) return {k:"fallido",t:"↩ RETORNADO",c:"#b00020"};
   if(waEntregado(p)) return {k:"entregado",t:"✓ Entregado",c:"#0a7a3d"};
   if(p.tracking && p.enviadoEl && waDias(p.enviadoEl)>=10) return {k:"demora",t:"⏳ "+waDias(p.enviadoEl)+" días sin entregar",c:"#9a6700"};
+  if(p.tracking && !/shipped|deliver/i.test(p.envio+" "+p.foEstado)) return {k:"preparando",t:"📋 Código listo, falta despachar",c:"#6b6b80"};
   if(p.tracking) return {k:"camino",t:"🚚 En camino",c:"#1d4ed8"};
   return {k:"sin",t:"Sin código todavía",c:"#6b6b80"};
 }
@@ -39,13 +40,15 @@ async function waTraer(forzar){
   }catch(e){ WA_ERR="No me pude conectar con Tienda Nube"; }
   WA_BUSY=false; if(OPVIEW==="whatsapp") vistaWhatsApp(true);
 }
+/* Para avisar: ya despachado (no solo con etiqueta), de los últimos 7 días y sin avisar: así no se reavisa a clientes viejos */
+function waParaAvisar(p,st,k){ return !!p.tracking && !st.avisado && k==="camino" && (!p.enviadoEl || waDias(p.enviadoEl)<=7); }
 function waFiltrada(){
   const E=waEstado(), q=avNorm(WA_Q);
   let L=WA_LISTA.map(p=>({p,st:E[p.tnId]||{}}));
   if(q) L=L.filter(x=>avNorm((x.p.cliente||"")+" "+x.p.ref+" "+x.p.tracking).includes(q));
   const f=x=>waFlag(x.p,x.st).k;
   L=L.filter(x=>{ const k=f(x);
-    if(WA_TAB==="avisar") return x.p.tracking && !x.st.avisado && k!=="fallido" && k!=="entregado";
+    if(WA_TAB==="avisar") return waParaAvisar(x.p,x.st,k);
     if(WA_TAB==="fallido") return k==="fallido"||k==="demora";
     if(WA_TAB==="camino") return k==="camino"||k==="demora";
     if(WA_TAB==="entregado") return k==="entregado";
@@ -54,7 +57,7 @@ function waFiltrada(){
 }
 function waCuentas(){ const E=waEstado(); const c={avisar:0,fallido:0,camino:0,entregado:0,todos:WA_LISTA.length};
   WA_LISTA.forEach(p=>{ const st=E[p.tnId]||{}; const k=waFlag(p,st).k;
-    if(p.tracking&&!st.avisado&&k!=="fallido"&&k!=="entregado") c.avisar++; if(k==="fallido"||k==="demora") c.fallido++; if(k==="camino"||k==="demora") c.camino++; if(k==="entregado") c.entregado++; });
+    if(waParaAvisar(p,st,k)) c.avisar++; if(k==="fallido"||k==="demora") c.fallido++; if(k==="camino"||k==="demora") c.camino++; if(k==="entregado") c.entregado++; });
   return c; }
 function waFila(x,i){
   const p=x.p, st=x.st, F=waFlag(p,st), tel=avTel(p.tel);
