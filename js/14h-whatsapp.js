@@ -68,6 +68,7 @@ function waFila(x,i){
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
       <button class="btn sm green" ${(p.tracking&&tel)?"":"disabled"} onclick="waAbrir('${esc(String(p.tnId))}','enviado')">📦 Enviar código</button>
       <button class="btn sm ${F.k==="fallido"?"red":"ghost"}" ${tel?"":"disabled"} onclick="waAbrir('${esc(String(p.tnId))}','fallido')">↩ Envío fallido</button>
+      ${waLink(p)?`<a class="btn sm ghost" href="${esc(waLink(p))}" target="_blank" rel="noopener">🔎 Ver seguimiento</a>`:""}
       <button class="btn sm ghost" onclick="waToggle('${esc(String(p.tnId))}','retornado')">${st.retornado?"Quitar retornado":"Marcar retornado"}</button>
       ${st.avisado?`<button class="btn sm ghost" onclick="waToggle('${esc(String(p.tnId))}','avisado')">Desmarcar avisado</button>`:`<button class="btn sm ghost" onclick="waToggle('${esc(String(p.tnId))}','avisado')">Ya avisé</button>`}
     </div></div>`;
@@ -85,18 +86,13 @@ function vistaWhatsApp(sinTraer){
   const tabs=[["avisar","Para avisar",c.avisar],["fallido","⚠ Fallidos / demora",c.fallido],["camino","En camino",c.camino],["entregado","Entregados",c.entregado],["todos","Todos",c.todos]];
   const mr=WA_MAIL_RES;
   app().innerHTML=`<div class="title">📲 WhatsApp Labs</div>
-    <div class="subtitle">Pedidos de Tienda Nube de Labs. Mandá el código de seguimiento o el aviso de envío fallido desde tu WhatsApp Business. Vos revisás y apretás enviar.</div>
+    <div class="subtitle">Pedidos de Tienda Nube de Labs. Mandá el código de seguimiento o el aviso de envío fallido desde tu WhatsApp Business. Vos revisás y apretás enviar. Tienda Nube informa si el pedido está sin despachar, despachado o entregado; si pasan 10 días sin entregarse sale como demora: mirá el seguimiento y, si volvió, tocá "Envío fallido".</div>
     <div class="row" style="gap:8px;margin:12px 0;flex-wrap:wrap;align-items:center">
       <input value="${esc(WA_Q)}" placeholder="Buscar cliente, N° de pedido o código" oninput="WA_Q=this.value;waPintar()" style="flex:1;min-width:200px;padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit;background:var(--bg)">
       <select onchange="WA_DIAS=+this.value;waTraer(true)" style="padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit;background:var(--bg)">${[15,30,60].map(d=>`<option value="${d}" ${WA_DIAS===d?"selected":""}>últimos ${d} días</option>`).join("")}</select>
       <button class="btn sm ghost" onclick="waTraer(true)">${WA_BUSY?"Consultando…":"↻ Actualizar"}</button>
       <button class="btn sm ghost" onclick="waEditarMsg()">✏️ Mensajes</button></div>
     <div class="seg" style="flex-wrap:wrap;margin-bottom:12px">${tabs.map(t=>`<button class="${WA_TAB===t[0]?"on":""}" onclick="WA_TAB='${t[0]}';vistaWhatsApp(true)">${t[1]} (${t[2]})</button>`).join("")}</div>
-    <details class="card" style="padding:12px 16px;margin-bottom:12px" ${mr?"open":""}><summary style="cursor:pointer;font-weight:600">📧 Mails del correo (pegá el texto)</summary>
-      <div class="muted" style="font-size:12.5px;margin:6px 0">Pegá el mail de Correo Argentino / Andreani. Si trae un código de la lista y dice retornado o no entregado, marco el pedido para avisarle.</div>
-      <textarea id="waMail" rows="4" placeholder="Pegá acá el mail…" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit;background:var(--bg)"></textarea>
-      <button class="btn sm green" style="margin-top:8px" onclick="waLeerMail()">Detectar</button>
-      ${mr?`<div style="margin-top:10px;font-size:14px">${mr}</div>`:""}</details>
     <div id="waLista"></div>`;
   waPintar();
   if(!sinTraer) waTraer(false);
