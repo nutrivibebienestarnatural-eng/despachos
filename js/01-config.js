@@ -187,6 +187,7 @@ const CANALES = [
 const VENDEDOR_ML = {
   "3660784748": "suplemundo",
   "3177810946": "nutrivibe",
+  "3614821625": "sc",   // Nutra Shop
 };
 function empresaPorVendedorML(texto){
   const hs=[...String(texto||"").matchAll(/#\s?(\d{6,})/g)];

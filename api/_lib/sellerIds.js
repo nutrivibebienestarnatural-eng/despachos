@@ -7,4 +7,5 @@
 module.exports = {
   nutrivibe: "3177810946",
   suplemundo: "3660784748",
+  nutrashop: "3614821625",   // Nutra Shop (en la app es la marca "sc")
 };
