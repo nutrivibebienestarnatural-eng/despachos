@@ -180,7 +180,8 @@ function vistaSinAcceso(){
   app().innerHTML=`<div class="center" style="margin-top:70px">
     <div class="title">Sin acceso</div>
     <p class="muted" style="margin-top:10px">Tu cuenta (${esc(USER&&USER.email||"")}) todavía no tiene un rol asignado.<br>Pedile al administrador que te habilite.</p>
-    <button class="btn ghost" style="margin-top:18px" onclick="salir()">Salir</button></div>`;
+    ${window.ERR_ROL?`<p class="muted" style="font-size:12px">No pude leer tu permiso (${esc(window.ERR_ROL)}). Revisá la conexión y probá de nuevo.</p>`:""}
+    <button class="btn" style="margin-top:18px" onclick="location.reload()">Reintentar</button> <button class="btn ghost" style="margin-top:18px" onclick="salir()">Salir</button></div>`;
 }
 async function salir(){ try{ await firebase.auth().signOut(); }catch(e){ logErr("auto",e); } }
 

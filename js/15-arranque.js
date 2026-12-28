@@ -114,10 +114,18 @@ function vistaSimulacion(){
     firebase.auth().onAuthStateChanged(async (user)=>{
       USER=user; USERROL=null; CADETE_ACTIVO=null;
       if(user){
-        try{ const d=await firebase.firestore().collection("usuarios").doc(user.email).get();
-          if(d.exists){ USERROL=d.data().rol||null;
-            if(USERROL==="cadete") CADETE_ACTIVO=d.data().cadete||d.data().nombre||null; }
-        }catch(e){ USERROL=null; }
+        /* el celu a veces falla la primera lectura (red lenta): reintento y pruebo el mail en minúsculas */
+        let errRol=null;
+        for(let i=0;i<3 && !USERROL;i++){
+          try{
+            for(const id of [...new Set([user.email, String(user.email||"").toLowerCase()])]){
+              const d=await firebase.firestore().collection("usuarios").doc(id).get();
+              if(d.exists){ USERROL=d.data().rol||null; if(USERROL==="cadete") CADETE_ACTIVO=d.data().cadete||d.data().nombre||null; if(USERROL) break; }
+            }
+            errRol=null; if(!USERROL) break;
+          }catch(e){ errRol=e; USERROL=null; await new Promise(r=>setTimeout(r,1200)); }
+        }
+        if(errRol){ window.ERR_ROL=String(errRol.code||errRol.message||errRol); }
         if(USERROL && !SUBSCRITO){ SUBSCRITO=true; iniciarPollingTelegram(); DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); sincronizarPedidosTelegram(); revisarFotosTelegram(); revisarCorreccionesTelegram(); renderDatos(); }); }
       }
       AUTH_READY=true; render();
