@@ -11,7 +11,7 @@
 const WA_KEY="waLabsEstado", WA_CFG_KEY="waLabsMensajes", WA_ENV_KEY="waLabsEnviado";
 const WA_ENVIADO0="¡Hola {nombre}! 😊\n\nTe contamos que tu pedido {orden} de Labs Nutrition fue despachado {cuando} con {correo}. 🚚\n\n📦 Código de seguimiento: {codigo}\n🔎 Podés seguirlo acá: {link}\n\nTe pedimos que estés atento/a a la llegada del paquete y, si podés, que haya alguien para recibirlo: la entrega depende del correo y, si no logran entregarlo, el envío puede volver al laboratorio.\n\nPor nuestras políticas, en ese caso coordinamos el reenvío con vos: a sucursal de correo es sin cargo, y a domicilio el costo del envío queda a tu cargo.\n\nCualquier duda o novedad, escribinos por acá y te ayudamos. ¡Muchas gracias por elegirnos! 💚";
 const WA_FALLIDO0="Hola {nombre}! 👋\n\nEntendemos tu problema. Chequeamos el envío y figura como retornado. Desconocemos el motivo por el que no pudo ser entregado, ya que la entrega depende del correo y es ajena al laboratorio.\n\nPor nuestras políticas internas, en estos casos las opciones de reenvío son:\n\n📦 A sucursal de correo: sin cargo.\n🏠 A domicilio: el costo del envío queda a tu cargo.\n\n¿Cuál preferís? Confirmanos también tu dirección completa, código postal y un teléfono de contacto, así coordinamos el reenvío.";
-let WA_LISTA=[], WA_TS=0, WA_BUSY=false, WA_TAB="avisar", WA_Q="", WA_DIAS=30, WA_ERR="", WA_MAIL_RES=null;
+let WA_LISTA=[], WA_TS=0, WA_BUSY=false, WA_TAB="avisar", WA_Q="", WA_DIAS=5, WA_ERR="", WA_MAIL_RES=null;
 function waEstado(){ try{ return JSON.parse(localStorage.getItem(WA_KEY))||{}; }catch(e){ return {}; } }
 function waGuardarEstado(e){ try{ localStorage.setItem(WA_KEY,JSON.stringify(e)); }catch(x){} }
 function waMarca(id,campo,v){ const e=waEstado(); e[id]=e[id]||{}; if(v) e[id][campo]=Date.now(); else delete e[id][campo]; waGuardarEstado(e); }
@@ -60,7 +60,9 @@ function waFiltrada(){
     if(WA_TAB==="camino") return k==="camino"||k==="demora";
     if(WA_TAB==="entregado") return k==="entregado";
     return true; });
-  return L.sort((a,b)=>String(b.p.creado).localeCompare(String(a.p.creado)));
+  /* mismo orden que el administrador de Tienda Nube: el pedido más nuevo (N° más alto) primero */
+  const num=x=>parseInt(String(x.p.ref).replace(/\D/g,""),10)||0;
+  return L.sort((a,b)=>num(b)-num(a));
 }
 function waCuentas(){ const E=waEstado(); const c={avisar:0,fallido:0,camino:0,entregado:0,todos:WA_LISTA.length};
   WA_LISTA.forEach(p=>{ const st=E[p.tnId]||{}; const k=waFlag(p,st).k;
@@ -96,7 +98,7 @@ function vistaWhatsApp(sinTraer){
     <div class="subtitle">Pedidos de Tienda Nube de Labs. Mandá el código de seguimiento o el aviso de envío fallido desde tu WhatsApp Business. Vos revisás y apretás enviar. Tienda Nube informa si el pedido está sin despachar, despachado o entregado; si pasan 10 días sin entregarse sale como demora: mirá el seguimiento y, si volvió, tocá "Envío fallido".</div>
     <div class="row" style="gap:8px;margin:12px 0;flex-wrap:wrap;align-items:center">
       <input value="${esc(WA_Q)}" placeholder="Buscar cliente, N° de pedido o código" oninput="WA_Q=this.value;waPintar()" style="flex:1;min-width:200px;padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit;background:var(--bg)">
-      <select onchange="WA_DIAS=+this.value;waTraer(true)" style="padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit;background:var(--bg)">${[15,30,60].map(d=>`<option value="${d}" ${WA_DIAS===d?"selected":""}>últimos ${d} días</option>`).join("")}</select>
+      <select onchange="WA_DIAS=+this.value;waTraer(true)" style="padding:10px;border:1px solid var(--border);border-radius:10px;font:inherit;background:var(--bg)">${[5,10,15,30,60].map(d=>`<option value="${d}" ${WA_DIAS===d?"selected":""}>últimos ${d} días</option>`).join("")}</select>
       <button class="btn sm ghost" onclick="waTraer(true)">${WA_BUSY?"Consultando…":"↻ Actualizar"}</button>
       <button class="btn sm ghost" onclick="waEditarMsg()">✏️ Mensajes</button></div>
     <div class="seg" style="flex-wrap:wrap;margin-bottom:12px">${tabs.map(t=>`<button class="${WA_TAB===t[0]?"on":""}" onclick="WA_TAB='${t[0]}';vistaWhatsApp(true)">${t[1]} (${t[2]})</button>`).join("")}</div>
