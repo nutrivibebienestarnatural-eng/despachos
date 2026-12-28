@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Etiquetas cajas 10x15</title>
+<style>
+@page{size:100mm 150mm;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#ddd}
+.sheet{width:100mm;height:150mm;background:#fff;margin:10px auto;display:grid;
+ grid-template-columns:repeat(2,50mm);grid-template-rows:repeat(3,40mm);align-content:start;
+ page-break-after:always;break-after:page}
+.label{width:50mm;height:40mm;padding:2mm;display:flex;align-items:center;justify-content:center;text-align:center;
+ border:1.2mm solid #000;font:800 5.4mm/1.15 Arial,Helvetica,sans-serif;letter-spacing:.1mm;color:#000}
+.label.big{font-size:7mm}
+@media print{html,body{background:#fff}.sheet{margin:0}.sheet:last-child{page-break-after:auto;break-after:auto}}
+</style></head><body>
+<div class="sheet">
+<div class="label">ACIDO<br>HIALURONICO</div>
+<div class="label big">ADRELAX</div>
+<div class="label">CENTELLA<br>ASIATICA</div>
+<div class="label">CRISTINA<br>ACTION</div>
+<div class="label">COMPLEX B</div>
+<div class="label">CITRATO<br>DE MAGNESIO</div>
+</div>
+<div class="sheet">
+<div class="label">CITRATO<br>DE POTASIO</div>
+<div class="label">ACIDO<br>FOLICO</div>
+</div>
+</body></html>

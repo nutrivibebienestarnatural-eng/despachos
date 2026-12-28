@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Etiquetas nombres 10x15</title>
+<style>
+@page{size:100mm 150mm;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#ddd}
+.sheet{width:100mm;height:150mm;background:#fff;margin:10px auto;display:grid;
+ grid-template-columns:repeat(2,50mm);grid-template-rows:repeat(3,40mm);align-content:start}
+.label{width:50mm;height:40mm;padding:3mm;display:flex;align-items:center;justify-content:center;text-align:center;
+ outline:.2mm dashed #777;outline-offset:-.1mm;font:800 6.2mm/1.15 Arial,Helvetica,sans-serif;letter-spacing:.2mm;color:#000;overflow-wrap:anywhere}
+.label.sm{font-size:5.2mm}
+@media print{html,body{background:#fff}.sheet{margin:0}.label{outline:none}}
+</style></head><body>
+<div class="sheet">
+<div class="label">ALFALIPOICO</div>
+<div class="label">ADRELAX</div>
+<div class="label sm">ACIDO<br>HIALURONICO</div>
+<div class="label">ADRELAX</div>
+</div></body></html>

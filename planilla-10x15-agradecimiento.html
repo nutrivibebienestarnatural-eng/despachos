@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Planilla 10x15 MARO</title>
+<style>
+@page{size:100mm 150mm;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;background:#ddd}
+.sheet{width:100mm;height:150mm;background:#fff;margin:10px auto;display:grid;
+ grid-template-columns:repeat(2,50mm);grid-template-rows:repeat(4,37.5mm)}
+.label{width:50mm;height:37.5mm;padding:2mm 2.5mm;color:#000;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+ outline:.2mm dashed #777;outline-offset:-.1mm;font-family:Georgia,'Times New Roman',serif}
+.label img{width:23mm;height:auto;display:block;filter:grayscale(1) contrast(2)}
+.line{width:10mm;border-top:.3mm solid #000;margin:1.5mm 0}
+.date{font:700 2.2mm/1 Arial,sans-serif;letter-spacing:.3mm;text-transform:uppercase}
+.frase{font-size:2.8mm;line-height:1.25;font-style:italic;margin-top:1.2mm}
+.firma{font:2.1mm/1 Arial,sans-serif;letter-spacing:.2mm;margin-top:1.5mm}
+@media print{html,body{background:#fff}.sheet{margin:0}.label{outline:none}}
+</style></head><body>
+<div class="sheet" id="s"></div>
+<script>
+const l=`<div class="label"><img src="maro-logo.png" alt="MARO"><div class="line"></div><div class="date">Feliz Día de la Madre</div><div class="frase">Gracias por dejarnos entrar<br>en tu hogar. Que cada llama<br>te recuerde cuánto te queremos.</div><div class="firma">Con cariño, MARO</div></div>`;
+document.getElementById('s').innerHTML=l.repeat(8);
+</script>
+</body></html>
