@@ -136,6 +136,7 @@ async function traerMercadoLibre(){
   for(const f of crudos){                                   // uno por uno: si uno viene roto, se saltea y sigue
     try{
       f.empresa=IMP_EMPRESA; f.canal="ml_flex";
+      if(!f.despacharEl && f.fechaEnvio && f.fechaEnvio>hoyISO()) f.despacharEl=f.fechaEnvio;   // ML dice que se despacha otro día: queda AGENDADO a esa fecha
       f.cliente=f.cliente||""; f.dir=f.dir||""; f.ciudad=f.ciudad||""; f.provincia=f.provincia||""; f.items=f.items||"";
       // productos: los vinculo al catálogo por SKU (o lo aprendido), y si no por nombre — mismo criterio que Tienda Nube
       if(Array.isArray(f.prodsTN) && f.prodsTN.length){
@@ -654,7 +655,14 @@ function mostrarPreviewImport(){
       <button class="btn block ghost" style="margin-top:8px" onclick="IMP_FILAS=[];IMP_SEL={};IMP_REV={};formImportar()">Cancelar</button>
     </div>`;
 }
+/* Candado anti doble-toque: antes, tocar dos veces "Confirmar" (o seguir después de enseñarle un producto) creaba los pedidos dos veces */
+let IMP_BUSY=false; const IMP_CREADOS_SESION=new Set();
 async function confirmarImport(){
+  if(IMP_BUSY){ toast("Ya se está guardando…"); return; }
+  IMP_BUSY=true;
+  try{ return await confirmarImportInterno(); } finally{ IMP_BUSY=false; }
+}
+async function confirmarImportInterno(){
   const sel=IMP_FILAS.filter((f,i)=>IMP_SEL[i]);
   if(!sel.length){ toast("Marcá al menos un pedido"); return; }
   if(faltaRevisarImport()){ toast("Revisá los productos de cada pedido antes de guardar (tildá 'Revisé')"); return; }
@@ -686,8 +694,8 @@ async function confirmarImport(){
     // comparo por dígitos (así "#123" y "123" son lo mismo) y también por N° de envío de ML
     const dg=s=>String(s||"").replace(/\D/g,"").replace(/^0+/,"");
     const r=dg(f.ref), e=dg(f.envio);
-    const dup = (r && (todos.some(p=>p.estado!=="anulado" && dg(p.ref)===r) || vistos.has("r"+r)))
-             || (e.length>=8 && (todos.some(p=>p.estado!=="anulado" && dg(p.envio)===e) || vistos.has("e"+e)));
+    const dup = (r && (todos.some(p=>p.estado!=="anulado" && dg(p.ref)===r) || vistos.has("r"+r) || IMP_CREADOS_SESION.has("r"+r)))
+             || (e.length>=8 && (todos.some(p=>p.estado!=="anulado" && dg(p.envio)===e) || vistos.has("e"+e) || IMP_CREADOS_SESION.has("e"+e)));
     if(dup){ duplicados.push(f); continue; }
     if(r) vistos.add("r"+r); if(e.length>=8) vistos.add("e"+e);
     aCrear.push(f);
@@ -707,7 +715,8 @@ async function confirmarImport(){
   }
   let creados=0;
   try{
-    for(const f of aCrear){ f.canal=f.canal||IMP_CANAL; await crearPedido(f); creados++; }
+    for(const f of aCrear){ f.canal=f.canal||IMP_CANAL; await crearPedido(f); creados++;
+      const dg2=s=>String(s||"").replace(/\D/g,"").replace(/^0+/,""); if(dg2(f.ref)) IMP_CREADOS_SESION.add("r"+dg2(f.ref)); if(dg2(f.envio).length>=8) IMP_CREADOS_SESION.add("e"+dg2(f.envio)); }
   }catch(e){ notify("⚠️ IMPORTÉ "+creados+" DE "+aCrear.length+" Y FALLÓ\n\nError: "+(e&&e.message||e)+"\nVersión: "+APP_VERSION+"\n\nSacale captura y pasásela a Claude."); }
   if(ignorarDesc){ try{ await agregarIgnorados(descartados); }catch(e){ logErr("auto",e); } }   // solo si dijiste que no vuelvan a aparecer
   if(creados===aCrear.length) notify("✅ "+creados+" PEDIDOS IMPORTADOS Y GUARDADOS"+(duplicados.length?(" (se salteó "+duplicados.length+" duplicado"+(duplicados.length===1?"":"s")+")"):"")+"\nVersión: "+APP_VERSION);

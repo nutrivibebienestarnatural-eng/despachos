@@ -1121,7 +1121,7 @@ async function repararML(){
       const upd={};
       if(d.envio && !p.envio) upd.envio=d.envio;
       if(d.etiquetaPdf){ upd.etiquetaPdf=d.etiquetaPdf; upd.etiquetaPdfNombre=d.etiquetaPdfNombre; upd.etiquetaMotivo=""; upd.fechaEnvio=""; upd.pasaManana=false; conEt++; }
-      else if(!p.etiquetaPdf){ upd.etiquetaMotivo=d.motivo||"Sin etiqueta en Mercado Libre"; upd.pasaManana=true; if(d.fechaEnvio) upd.fechaEnvio=d.fechaEnvio; manana++; }
+      else if(!p.etiquetaPdf){ upd.etiquetaMotivo=d.motivo||"Sin etiqueta en Mercado Libre"; upd.pasaManana=true; if(d.fechaEnvio){ upd.fechaEnvio=d.fechaEnvio; if(d.fechaEnvio>hoyISO() && !p.despacharEl) upd.despacharEl=d.fechaEnvio; } manana++; }
       if(Object.keys(upd).length) await DB.update(p.id,upd);
     }catch(e){ errores++; logErr("auto",e); }
   }

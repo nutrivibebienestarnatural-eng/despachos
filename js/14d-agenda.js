@@ -99,6 +99,11 @@ let AGENDA_BUSY=false;
 async function revisarAgenda(manual){
   if(AGENDA_BUSY) return null; AGENDA_BUSY=true;
   try{
+    // pedidos de ML cuyo día de envío es futuro y todavía no tienen fecha: los agendo solos a ese día (una sola vez, para respetar si después lo cambiás)
+    { const hoy0=hoyISO();
+      for(const p of soloPedidos().filter(p=>p.estado==="pendiente" && !p.despacharEl && !p.agendaAuto && p.fechaEnvio && p.fechaEnvio>hoy0)){
+        try{ await DB.update(p.id,{despacharEl:p.fechaEnvio, agendaAuto:true}); }catch(e){ logErr("auto",e); }
+      } }
     const hoy=hoyISO(), manana=sumarDiasISO(hoy,1);
     const lista=agendados().filter(p=>p.despacharEl<=manana);
     for(const p of lista){
