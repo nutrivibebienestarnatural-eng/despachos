@@ -16,6 +16,7 @@ function waEstado(){ try{ return JSON.parse(localStorage.getItem(WA_KEY))||{}; }
 function waGuardarEstado(e){ try{ localStorage.setItem(WA_KEY,JSON.stringify(e)); }catch(x){} }
 function waMarca(id,campo,v){ const e=waEstado(); e[id]=e[id]||{}; if(v) e[id][campo]=Date.now(); else delete e[id][campo]; waGuardarEstado(e); }
 function waMsgFallido(){ try{ return localStorage.getItem(WA_CFG_KEY)||WA_FALLIDO0; }catch(e){ return WA_FALLIDO0; } }
+function waFechaCorta(ts){ if(!ts) return ""; const d=new Date(ts); if(isNaN(d)) return ""; const dd=String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0"); return dd+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function waNombre(p){ return (String(p.cliente||"").trim().split(/\s+/)[0]||""); }
 function waLink(p){ if(p.trackingUrl) return p.trackingUrl; return avLink({correo:p.correo,tracking:p.tracking}); }
 function waMsgEnviado(){ try{ return localStorage.getItem(WA_ENV_KEY)||WA_ENVIADO0; }catch(e){ return WA_ENVIADO0; } }
@@ -77,7 +78,7 @@ function waFila(x,i){
   const p=x.p, st=x.st, F=waFlag(p,st), tel=avTel(p.tel);
   return `<div class="card" style="margin-bottom:10px;padding:14px 16px;border-left:5px solid ${F.c}">
     <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(p.cliente||"—")}</b><span class="chip" style="background:${F.c};color:#fff;font-size:11px">${esc(F.t)}</span></div>
-    <div class="muted" style="font-size:13px;margin-top:2px">${esc(p.ref)} · ${esc(p.correo||"Correo")} · ${tel?("+"+tel):'<b style="color:#b45309">sin teléfono</b>'}${p.ciudad?(" · "+esc(p.ciudad)):""}</div>
+    <div class="muted" style="font-size:13px;margin-top:2px">${esc(p.ref)} · 🗓 ${esc(waFechaCorta(p.creado))}${p.enviadoEl?(" · despachado "+esc(waFechaCorta(p.enviadoEl))):""} · ${esc(p.correo||"Correo")} · ${tel?("+"+tel):'<b style="color:#b45309">sin teléfono</b>'}${p.ciudad?(" · "+esc(p.ciudad)):""}</div>
     <div style="font-size:13.5px;margin-top:4px">${p.tracking?("Código: <b>"+esc(p.tracking)+"</b>"):'<span class="muted">Todavía sin código de seguimiento</span>'}${st.avisado?` <span class="chip">✅ avisado ${avFecha(st.avisado)}</span>`:""}${st.fallidoAv?` <span class="chip">↩ aviso de fallido ${avFecha(st.fallidoAv)}</span>`:""}</div>
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
       <button class="btn sm green" ${(p.tracking&&tel)?"":"disabled"} onclick="waAbrir('${esc(String(p.tnId))}','enviado')">📦 Enviar código</button>
