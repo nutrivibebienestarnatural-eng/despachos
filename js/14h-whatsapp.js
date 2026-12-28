@@ -31,6 +31,8 @@ function waTextoFallido(p){ return waMsgFallido().replace(/\{nombre\}/g,waNombre
 function waEntregado(p){ return /deliver|entreg/i.test(p.envio+" "+p.foEstado); }
 function waDias(ts){ return ts?Math.floor((Date.now()-new Date(ts).getTime())/86400000):0; }
 function waFlag(p,st){
+  if(p.estado==="cancelled") return {k:"cancelado",t:"✖ Cancelado",c:"#6b6b80"};
+  if(p.pago && p.pago!=="paid") return {k:"impago",t:"💲 Pago pendiente",c:"#9a6700"};
   if(st.retornado) return {k:"fallido",t:"↩ RETORNADO",c:"#b00020"};
   if(waEntregado(p)) return {k:"entregado",t:"✓ Entregado",c:"#0a7a3d"};
   if(p.tracking && p.enviadoEl && waDias(p.enviadoEl)>=10) return {k:"demora",t:"⏳ "+waDias(p.enviadoEl)+" días sin entregar",c:"#9a6700"};
@@ -48,7 +50,10 @@ async function waTraer(forzar){
   WA_BUSY=false; if(OPVIEW==="whatsapp") vistaWhatsApp(true);
 }
 /* Para avisar: ya despachado (no solo con etiqueta), de los últimos 7 días y sin avisar: así no se reavisa a clientes viejos */
-function waParaAvisar(p,st,k){ return !!p.tracking && !st.avisado && k==="camino" && (!p.enviadoEl || waDias(p.enviadoEl)<=7); }
+/* Se avisa si ya tiene código (la etiqueta ya está generada/impresa) o figura despachado, desde el pedido WA_DESDE */
+const WA_DESDE=5422;
+function waNum(p){ return parseInt(String(p.ref).replace(/\D/g,""),10)||0; }
+function waParaAvisar(p,st,k){ return !!p.tracking && !st.avisado && (k==="camino"||k==="preparando") && waNum(p)>=WA_DESDE; }
 function waFiltrada(){
   const E=waEstado(), q=avNorm(WA_Q);
   let L=WA_LISTA.map(p=>({p,st:E[p.tnId]||{}}));

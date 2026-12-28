@@ -120,7 +120,7 @@ async function traerSeguimiento(dias) {
   const desde = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const out = [];
   for (let page = 1; page <= 6; page++) {
-    const url = `${base}?payment_status=paid&per_page=50&page=${page}&aggregates=fulfillment_orders&created_at_min=${encodeURIComponent(desde + "T00:00:00-03:00")}`;
+    const url = `${base}?per_page=50&page=${page}&aggregates=fulfillment_orders&created_at_min=${encodeURIComponent(desde + "T00:00:00-03:00")}`;
     const r = await fetch(url, { headers: tnHeaders() });
     if (r.status === 404) break;
     if (!r.ok) throw new Error("Tienda Nube respondió " + r.status + ": " + (await r.text()).slice(0, 200));
@@ -135,7 +135,7 @@ async function traerSeguimiento(dias) {
         tnId: p.tnId, ref: p.ref, cliente: p.cliente, tel: p.tel, ciudad: p.ciudad, cp: p.cp, tracking: code,
         trackingUrl: String((fo && fo.tracking_info.url) || o.shipping_tracking_url || ""),
         correo: String(o.shipping_option || o.shipping_carrier_name || ""),
-        envio: String(o.shipping_status || ""), estado: String(o.status || ""),
+        envio: String(o.shipping_status || ""), estado: String(o.status || ""), pago: String(o.payment_status || ""),
         foEstado: String((fo && fo.status) || ""),
         creado: o.created_at || "", enviadoEl: o.shipped_at || (fo && fo.shipped_at) || "",
       });
