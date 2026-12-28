@@ -329,12 +329,31 @@ async function adjuntarEtiquetaImport(i,file){
 }
 /* Abre el editor para enseñarle al sistema qué descuenta un pack o producto no reconocido */
 let ENS_CTX=null;
+/* Cuando aprendo un producto, lo aplico YA a todas las filas de la pantalla con el mismo SKU (o mismo nombre de ML):
+   antes quedaban sin reconocer y te volvía a preguntar por cada pedido. comps = [{prod,cant}]. */
+function propagarVinculo(sku,nomML,comps){
+  const nm=String(nomML||"").trim().toLowerCase();
+  let n=0;
+  IMP_FILAS.forEach(f=>{
+    let tocada=false;
+    (f.prods||[]).forEach(x=>{
+      if(!x || x.reconocido!==false) return;
+      const mismoSku = sku && x.sku && String(x.sku)===String(sku);
+      const mismoNom = nm && String(x.nomML||x.nombre||"").trim().toLowerCase()===nm;
+      if(!(mismoSku||mismoNom)) return;
+      x.reconocido=true; delete x.sugerido; n++; tocada=true;
+      if(comps && comps.length===1 && comps[0].cant===1) x.nombre=comps[0].prod;
+    });
+    if(tocada) f.items=f.prods.map(p=>p.cant+"x "+p.nombre).join(" · ");
+  });
+  return n;
+}
 function enseniarPack(fi,pi){
   const f=IMP_FILAS[fi]; if(!f||!f.prods||!f.prods[pi]) return;
   const x=f.prods[pi];
   const yaComps=packComponentes(x.nombre,x.sku);
   ENS_CTX={fi,pi, sku:x.sku||"", nombre:x.nomML||x.nombre,
-    comps: yaComps ? yaComps.map(c=>({nombre:c.nombre,cant:c.cant})) : [{nombre:"", cant:1}] };
+    comps: yaComps ? yaComps.map(c=>({nombre:c.nombre,cant:c.cant})) : [{nombre:x.sugerido||"", cant:1}] };
   dibujarEnseniar();
 }
 /* Igual que enseniarPack pero llamado desde PREPARAR un pedido (no desde el import de ML) */
@@ -398,8 +417,9 @@ async function guardarEnseniado(){
     if(comps.length===1 && comps[0].cant===1) x.nombre=comps[0].prod;   // producto simple: queda con el nombre del catálogo
     IMP_FILAS[c.fi].items=IMP_FILAS[c.fi].prods.map(p=>p.cant+"x "+p.nombre).join(" · ");
   }
+  const otras = wasPrep ? 0 : propagarVinculo(c.sku, c.nombre, comps);
   cerrarEnseniar();
-  toast("Aprendido ✓ No te vuelvo a preguntar por esto");
+  toast("Aprendido ✓ No te vuelvo a preguntar por esto"+(otras>1?(" ("+otras+" pedidos actualizados)"):""));
   if(wasPrep){ if(typeof PREP_ID!=="undefined" && PREP_ID) pantallaPreparar(PREP_ID); else render(); }
   else { mostrarPreviewImport(); if(seguir) confirmarImport(); }
 }
@@ -448,7 +468,9 @@ async function confirmarSugerido(fi,pi){
   const f=IMP_FILAS[fi]; const x=f&&f.prods&&f.prods[pi]; if(!x||!x.sugerido) return;
   try{ await aprenderPack(x.sku, x.nomML||x.nombre, [{prod:x.sugerido, cant:1}]); }
   catch(e){ logErr("auto",e); toast("No pude guardar el vínculo, probá de nuevo"); return; }
-  x.nombre=x.sugerido; x.reconocido=true; delete x.sugerido;
+  const sug=x.sugerido;
+  propagarVinculo(x.sku, x.nomML||x.nombre, [{prod:sug, cant:1}]);
+  x.nombre=sug; x.reconocido=true; delete x.sugerido;
   f.items=f.prods.map(p=>p.cant+"x "+p.nombre).join(" · ");
   toast("Vinculado ✓ No te vuelvo a preguntar por esto");
   mostrarPreviewImport();
@@ -624,6 +646,19 @@ async function confirmarImport(){
   const sel=IMP_FILAS.filter((f,i)=>IMP_SEL[i]);
   if(!sel.length){ toast("Marcá al menos un pedido"); return; }
   if(faltaRevisarImport()){ toast("Revisá los productos de cada pedido antes de guardar (tildá 'Revisé')"); return; }
+  // Productos sin reconocer que traen una sugerencia: las ofrezco todas juntas (una sola pregunta) antes de ir de a una
+  { const sug=new Map();
+    IMP_FILAS.forEach((f,fi)=>{ if(!IMP_SEL[fi]) return; (f.prods||[]).forEach(x=>{ if(x&&x.reconocido===false&&x.sugerido){ const k=(x.sku||"")+"|"+(x.nomML||x.nombre); if(!sug.has(k)) sug.set(k,x); } }); });
+    if(sug.size){
+      const lista=[...sug.values()].slice(0,15).map(x=>"• "+(x.sku||(x.nomML||x.nombre).slice(0,40))+"  →  "+x.sugerido).join("\n");
+      if(await askConfirm("Estos "+sug.size+" producto"+(sug.size===1?"":"s")+" no los tenía vinculados, pero encontré uno parecido:\n\n"+lista+(sug.size>15?"\n…":"")+"\n\n¿Vincular "+(sug.size===1?"este":"todos")+" así? (queda guardado y no te vuelvo a preguntar)",{yes:"Sí, vincular"})){
+        for(const x of [...sug.values()]){
+          try{ await aprenderPack(x.sku, x.nomML||x.nombre, [{prod:x.sugerido, cant:1}]); propagarVinculo(x.sku, x.nomML||x.nombre, [{prod:x.sugerido, cant:1}]); }
+          catch(e){ logErr("auto",e); toast("No pude guardar un vínculo, probá de nuevo"); return; }
+        }
+        mostrarPreviewImport();
+      }
+    } }
   // Productos que no reconocí: pregunto uno por uno qué producto es antes de guardar (y queda aprendido)
   for(let fi=0; fi<IMP_FILAS.length; fi++){ if(!IMP_SEL[fi]) continue;
     const pi=(IMP_FILAS[fi].prods||[]).findIndex(x=>x && x.reconocido===false);
