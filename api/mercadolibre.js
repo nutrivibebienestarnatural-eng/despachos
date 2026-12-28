@@ -16,7 +16,11 @@ const { kvGet, kvSet } = require("./_lib/kv");
 const SELLER_ID = require("./_lib/sellerIds");
 const API_BASE = "https://api.mercadolibre.com";
 
+// En la app la marca se llama "sc" (Nutra Shop); su cuenta de ML se conectó como "nutrashop".
+const ALIAS_EMPRESA = { sc: "nutrashop" };
+
 async function tokenValido(empresa) {
+  empresa = ALIAS_EMPRESA[empresa] || empresa;
   const key = "ml_tokens:" + empresa;
   const t = await kvGet(key);
   if (!t || !t.refresh_token) {
@@ -65,6 +69,23 @@ async function descargarEtiquetaML(shipId, token) {
     const buf = Buffer.from(await r.arrayBuffer());
     return { b64: buf.toString("base64") };
   } catch (e) { return { motivo: "No se pudo pedir la etiqueta: " + String((e && e.message) || e) }; }
+}
+
+// Qué día se despacha un envío que todavía no tiene etiqueta. "buffering.date" es el día en que ML
+// libera la etiqueta (la venta está programada para más adelante); si no viene, vale la fecha límite de
+// despacho. Se corta el texto en YYYY-MM-DD tal como lo manda ML, sin convertir de zona horaria.
+async function fechaEnvioML(shipId, ship, token) {
+  const op = (ship && ship.shipping_option) || {};
+  let lt = (ship && ship.lead_time) || {};
+  if (!((op.buffering && op.buffering.date) || (lt.buffering && lt.buffering.date))) {
+    try {
+      const r = await fetch(`${API_BASE}/shipments/${shipId}/lead_time`, { headers: { ...mlHeaders(token), "x-format-new": "true" } });
+      if (r.ok) lt = await r.json();
+    } catch (e) { /* sin fecha: el pedido se trae igual */ }
+  }
+  const fuentes = [op.buffering, lt.buffering, lt.estimated_handling_limit, op.estimated_handling_limit, lt.estimated_schedule_limit, op.estimated_schedule_limit];
+  const f = fuentes.map(x => String((x && x.date) || "").slice(0, 10)).find(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  return f || "";
 }
 
 // Convierte un grupo de órdenes (una o varias — ver nota de "pack" en traerPedidos) + su envío
@@ -160,7 +181,10 @@ async function traerPedidos(empresa, desde) {
     if (shipId) {
       const et = await descargarEtiquetaML(shipId, t.access_token);
       if (et.b64) { pedido.etiquetaPdf = et.b64; pedido.etiquetaPdfNombre = "etiqueta-ml-" + shipId + ".pdf"; }
-      else pedido.etiquetaMotivo = "Envío " + shipId + (ship && ship.status ? " (" + ship.status + (ship.substatus ? "/" + ship.substatus : "") + ")" : "") + " · " + et.motivo;
+      else {
+        pedido.etiquetaMotivo = "Envío " + shipId + (ship && ship.status ? " (" + ship.status + (ship.substatus ? "/" + ship.substatus : "") + ")" : "") + " · " + et.motivo;
+        pedido.fechaEnvio = await fechaEnvioML(shipId, ship, t.access_token);
+      }
     } else {
       pedido.etiquetaMotivo = "La venta no tiene envío de Mercado Envíos asociado";
     }
@@ -187,7 +211,10 @@ async function repararPedido(empresa, ids) {
   if (ship && ["shipped", "delivered", "cancelled"].includes(ship.status)) { out.yaSalio = true; return out; }
   const et = await descargarEtiquetaML(shipId, t.access_token);
   if (et.b64) { out.etiquetaPdf = et.b64; out.etiquetaPdfNombre = "etiqueta-ml-" + shipId + ".pdf"; }
-  else out.motivo = "Envío " + shipId + (estado ? " (" + estado + ")" : "") + " · " + et.motivo;
+  else {
+    out.motivo = "Envío " + shipId + (estado ? " (" + estado + ")" : "") + " · " + et.motivo;
+    out.fechaEnvio = await fechaEnvioML(shipId, ship, t.access_token);
+  }
   return out;
 }
 

@@ -249,7 +249,7 @@ function plataEmpresa(emp){
   const esCad=p=>catPedido(p)!=="correo";
   const todos=soloPedidos().filter(p=>p.estado!=="anulado" && (p.cliente||"")!=="_PRUEBA_DIAGNOSTICO" && (p.empresa||"")===emp);
   const sumar=arr=>{ const cad=arr.filter(esCad), cor=arr.filter(p=>!esCad(p));
-    const $=a=>a.reduce((s,p)=>s+(costoEnvio(p)||0),0);
+    const $=a=>a.filter(cobrable).reduce((s,p)=>s+(costoEnvio(p)||0),0);   // los pendientes no se cobran
     return {cadN:cad.length, cad$:$(cad), corN:cor.length, cor$:$(cor), totN:arr.length, tot$:$(arr)}; };
   const hoyP=todos.filter(p=>(p.creado||0)>=h0);
   // unidades que salieron del stock hoy para esta empresa
@@ -518,7 +518,7 @@ function abrirEtiquetaPDF(p){
 }
 /* Código corto para reportes: LABS#0004554 / NUTRI#... / FULLMI#... según la empresa */
 function codigoOrden(p){
-  const pre = p.empresa==="labs" ? "LABS" : p.empresa==="nutrivibe" ? "NUTRI" : p.empresa==="sc" ? "SC" : p.empresa==="nutrashop" ? "NSHOP" : "FULLMI";
+  const pre = p.empresa==="labs" ? "LABS" : p.empresa==="nutrivibe" ? "NUTRI" : p.empresa==="sc" ? "SC" : "FULLMI";
   const num = ((p&&p.ref)||"").replace(/\D/g,"");
   if(num) return pre+"#"+num.padStart(7,"0");
   return pre+"#"+String(p&&p.id||"").slice(-6).toUpperCase();

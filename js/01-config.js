@@ -171,9 +171,8 @@ const EMPRESAS = [
   { id:"labs",      nombre:"Labs Nutrition", canalDefault:"tiendanube",
     review:"https://search.google.com/local/writereview?placeid=ChIJ7busWp5vzZURXziOZFmcOhI" },
   { id:"nutrivibe", nombre:"Nutrivibe",      canalDefault:"ml_flex", review:"" },
-  { id:"sc",        nombre:"SC.CANDLE",      canalDefault:"tiendanube", review:"", fragil:true },   // velas: siempre FRÁGIL
+  { id:"sc",        nombre:"Nutra Shop",     canalDefault:"tiendanube", review:"", fragil:true },   // velas: siempre FRÁGIL
   { id:"suplemundo", nombre:"Suplemundo",     canalDefault:"ml_flex", review:"" },
-  { id:"nutrashop",  nombre:"Nutrashop",      canalDefault:"ml_flex", review:"" },   // vende por Mercado Libre Flex; conectar en /api/ml-connect?empresa=nutrashop
 ];
 /* CANALES de venta (independientes de la empresa). costo = tarifa fija de envío */
 const CANALES = [
@@ -206,10 +205,19 @@ const hoyISO = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.g
 /* Pedido AGENDADO para despachar otro día (despacharEl = "AAAA-MM-DD" futuro): no aparece en las listas de hoy hasta ese día. Ver js/14d-agenda.js */
 const agendadoFuturo = p => !!p && !!p.despacharEl && p.estado==="pendiente" && p.despacharEl>hoyISO();
 const esParaManana = p => !!p && (agendadoFuturo(p) || (p.pasaManana!==false && p.estado==="pendiente" && !p.etiquetaNoDisp && (canalDe(p)==="ml_flex" || p.metodo==="correo") && !p.etiquetaPdf));
+/* Día de despacho que informa Mercado Libre para un pedido sin etiqueta (fechaEnvio = "YYYY-MM-DD") */
+function textoFechaEnvio(f){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(f||""); if(!m) return "Mercado Libre no informó el día de envío";
+  const d=new Date(+m[1],m[2]-1,+m[3]), hoy=new Date(); hoy.setHours(0,0,0,0);
+  const dias=Math.round((d-hoy)/86400000);
+  const dia=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"][d.getDay()]+" "+m[3]+"/"+m[2];
+  if(dias<0) return "Estaba para enviar el "+dia+" (atrasado)";
+  return "Se envía "+(dias===0?"HOY, ":dias===1?"mañana, ":"el ")+dia;
+}
 const formatoEnvio = p => (p&&p.pickit) ? "Pickit" : (canalDe(p)==="ml_flex" ? "Flex" : "Nube");
 /* Marcas que SIEMPRE salen de Bs As y por lo tanto SIEMPRE descuentan stock
    (no se eligen pedido por pedido, como sí pasa con Labs del interior). */
-function saleSiempreBsAs(empresa){ return empresa==="nutrivibe" || empresa==="suplemundo" || empresa==="nutrashop"; }
+function saleSiempreBsAs(empresa){ return empresa==="nutrivibe" || empresa==="suplemundo" || empresa==="sc"; }
 /* Descuento de 500 en lo que se le paga al cadete (Cardinal) desde el lunes 28/9/2026. NO se descuenta del precio que se cobra a la marca. */
 const DESC_CADETE = 500, DESC_CADETE_DESDE = new Date(2026,8,28).getTime();
 const descCad = p => ((p&&p.creado)||0)>=DESC_CADETE_DESDE ? DESC_CADETE : 0;

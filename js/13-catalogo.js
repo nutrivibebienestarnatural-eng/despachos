@@ -724,7 +724,11 @@ function parseEtiquetaML(texto){
   // etiqueta a un punto Pickit (locker): el PDF de ML imprime "PICKIT" o "Comprador retira en Centro de Envío: <punto>"
   const esPickit=/\bPICKIT\b/i.test(texto) || /Comprador\s*retira\s*en\s*Centro\s*de\s*Env[ií]o/i.test(texto);
   // FULL: el envío sale del depósito de Mercado Libre (código FBA… y remitente de ML), no lo preparamos nosotros
-  const esFull=/\bFBA\d/.test(texto) || /\bFULL\b/i.test(texto) || /Ramon\s+Carrillo/i.test(texto);
+  // OJO: las etiquetas de Punto de Despacho TAMBIÉN traen "FBA02" y remitente Ramón Carrillo (es el centro de ML
+  // al que van), pero tienen fecha límite "Despachar: … antes de HH hs" / "Despacha tu producto": esas las
+  // despachamos nosotros, no son FULL (el usuario lo aclaró 2026-11-19).
+  const esPuntoDespacho=/Despachar:\s*\S+/i.test(texto) || /Despacha\s+tus?\s+productos?/i.test(texto);
+  const esFull=!esPuntoDespacho && (/\bFBA\d/.test(texto) || /\bFULL\b/i.test(texto) || /Ramon\s+Carrillo/i.test(texto));
   return { ref: venta?("#"+venta):(envio?("#"+envio):""), cliente:cli.trim(), tel:"", dir:dir.trim(),
     ciudad:loc, provincia:prov, cp, items:items.join(" · "), prods, nota:nota.trim(), etiquetaML:true,
     pickit:esPickit, full:esFull, envio:envio.replace(/\D/g,""), empresaML: empresaPorVendedorML(texto) };
@@ -837,6 +841,7 @@ async function leerEtiquetaML(archivos){
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
   toast(lista.length>1?("Leyendo "+lista.length+" etiquetas…"):"Leyendo la etiqueta…");
   let leidas=0, sinReconocer=0, yaCargadas=0, repetidasEnPantalla=0, fulls=0, asignadas=0;
+  const pendientesFull=[];
   // ref → índice en IMP_FILAS. Arranca con lo que YA está en pantalla (de una tanda anterior de este
   // mismo import), así subir la misma etiqueta en dos tandas separadas (antes de guardar) no duplica la fila.
   const refsDeEsteLote=new Map();
@@ -846,7 +851,8 @@ async function leerEtiquetaML(archivos){
       const r=await procesarEtiquetaMLArchivo(file);
       if(r.yaAsignada){ asignadas+=(r.asignadas||0); continue; }   // se le asignó a un pedido que ya estaba cargado
       if(r.sinReconocer){ sinReconocer++; continue; }
-      if(r.filas && r.filas.length && r.filas.every(f=>f.full)){ fulls+=r.filas.length; continue; }   // FULL: lo despacha ML
+      // FULL (FBA / remitente de ML): las aparto y al final pregunto si igual las quiere importar
+      if(r.filas && r.filas.length && r.filas.every(f=>f.full)){ pendientesFull.push(...r.filas); continue; }
       if(r.yaCargada){ yaCargadas++; continue; }
       r.filas.forEach(f=>{
         if(f.ref && refsDeEsteLote.has(f.ref)){
@@ -861,8 +867,23 @@ async function leerEtiquetaML(archivos){
       });
     }catch(e){ console.error(e); sinReconocer++; }
   }
+  // Etiquetas que parecen FULL: antes se descartaban sin avisar. Ahora pregunto, porque hay etiquetas
+  // con código FBA y remitente Ramón Carrillo que igual hay que despachar nosotros (pasó 2026-11-19).
+  if(pendientesFull.length){
+    const resumen=pendientesFull.map(f=>"• "+(f.cliente||"—")+" · "+(f.ref||"")+(f.prods&&f.prods[0]?(" · "+(f.prods[0].nomML||f.prods[0].nombre)):"")).join("\n");
+    const n=pendientesFull.length;
+    if(await askConfirm((n===1?"Esta etiqueta parece":"Estas "+n+" etiquetas parecen")+" FULL (código FBA, las despacha Mercado Libre):\n\n"+resumen+"\n\n¿Importarla"+(n===1?"":"s")+" igual?",{yes:"Importar"})){
+      pendientesFull.forEach(f=>{
+        if(f.ref && refsDeEsteLote.has(f.ref)){ repetidasEnPantalla++; return; }
+        f.full=false; f.eraFull=true;
+        if(f.ref) refsDeEsteLote.set(f.ref, IMP_FILAS.length);
+        IMP_FILAS.push(f); leidas++;
+      });
+    } else fulls=n;
+  }
   if(!leidas){
     if(asignadas){ toast(asignadas+" etiqueta"+(asignadas===1?"":"s")+" asignada"+(asignadas===1?"":"s")+" a su pedido ✓"); return; }
+    if(fulls && !sinReconocer && !yaCargadas){ toast(fulls===1?"Etiqueta FULL no importada":"Etiquetas FULL no importadas"); return; }
     if(repetidasEnPantalla && !sinReconocer) toast("Esa"+(repetidasEnPantalla===1?"":"s")+" venta"+(repetidasEnPantalla===1?"":"s")+" ya la"+(repetidasEnPantalla===1?"":"s")+" tenías en pantalla, no se duplicó");
     else if(yaCargadas && !sinReconocer) toast(lista.length>1?"Esas ventas ya estaban cargadas":"Esa venta ya está cargada");
     else toast("No reconocí "+(lista.length>1?"ninguna etiqueta":"la etiqueta")+". ¿Es el PDF de Mercado Libre?");
@@ -945,4 +966,4 @@ async function fijarSku(sku,nombre){
   toast(sku+" → "+nombre.split(" ").slice(0,3).join(" "));
   previsualizarCarga();
 }
-const APP_VERSION="v51-conteo-dos-stocks";   // versión visible para saber qué archivo está corriendo
+const APP_VERSION="v53-equivalencias-agenda";   // versión visible para saber qué archivo está corriendo
