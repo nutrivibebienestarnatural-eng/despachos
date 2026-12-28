@@ -687,11 +687,17 @@ async function confirmarImport(){
     if(!await askConfirm("⚠ "+duplicados.length+" pedido"+(pl?"":"s")+" de estos ya "+(pl?"está":"están")+" cargado"+(pl?"":"s")+" (mismo N° de venta) — no lo"+(pl?"":"s")+" voy a duplicar:\n\n"+detalle+"\n\n¿Guardo los otros "+aCrear.length+" igual?")) return;
   }
   const descartados=IMP_FILAS.filter((f,i)=>!IMP_SEL[i]).map(f=>f.ref).filter(Boolean);   // los que destildaste
+  // Antes los destildados se descartaban EN SILENCIO para siempre (no volvían a aparecer al traer pedidos): ahora se pregunta.
+  let ignorarDesc=false;
+  if(descartados.length){
+    const det=IMP_FILAS.filter((f,i)=>!IMP_SEL[i]).slice(0,12).map(f=>"• "+(f.cliente||"—")+(f.ref?(" · "+f.ref):"")).join("\n");
+    ignorarDesc=await askConfirm("Dejaste "+descartados.length+" pedido"+(descartados.length===1?"":"s")+" sin tildar, no se guardan ahora:\n\n"+det+(descartados.length>12?"\n…":"")+"\n\n¿Los descarto para siempre (no vuelven a aparecer) o los dejo para traerlos otra vez?",{yes:"Descartar para siempre",no:"Dejar para después",danger:true});
+  }
   let creados=0;
   try{
     for(const f of aCrear){ f.canal=f.canal||IMP_CANAL; await crearPedido(f); creados++; }
   }catch(e){ notify("⚠️ IMPORTÉ "+creados+" DE "+aCrear.length+" Y FALLÓ\n\nError: "+(e&&e.message||e)+"\nVersión: "+APP_VERSION+"\n\nSacale captura y pasásela a Claude."); }
-  try{ await agregarIgnorados(descartados); }catch(e){ logErr("auto",e); }   // que no vuelvan a aparecer
+  if(ignorarDesc){ try{ await agregarIgnorados(descartados); }catch(e){ logErr("auto",e); } }   // solo si dijiste que no vuelvan a aparecer
   if(creados===aCrear.length) notify("✅ "+creados+" PEDIDOS IMPORTADOS Y GUARDADOS"+(duplicados.length?(" (se salteó "+duplicados.length+" duplicado"+(duplicados.length===1?"":"s")+")"):"")+"\nVersión: "+APP_VERSION);
   IMP_FILAS=[]; IMP_SEL={}; IMP_REV={}; OPVIEW="pedidos"; vistaOperador();
 }
