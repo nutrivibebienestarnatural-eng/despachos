@@ -29,9 +29,10 @@ const corto = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, 
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  // Si hay AVISOS_KEY cargada en Vercel, se exige (?key=...). Sin ella el aviso funciona igual: solo manda
+  // por Telegram los pedidos nuevos (sin repetir), así que que alguien más lo llame no hace daño.
   const clave = process.env.AVISOS_KEY;
-  if (!clave) return res.status(500).json({ ok: false, error: "Falta cargar AVISOS_KEY en Vercel (Settings → Environment Variables)." });
-  if (((req.query && req.query.key) || "") !== clave) return res.status(401).json({ ok: false, error: "Clave incorrecta." });
+  if (clave && ((req.query && req.query.key) || "") !== clave) return res.status(401).json({ ok: false, error: "Clave incorrecta." });
 
   const host = req.headers["x-forwarded-host"] || req.headers.host;
   const origen = "https://" + host;

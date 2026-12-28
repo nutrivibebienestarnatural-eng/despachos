@@ -1,0 +1,12 @@
+# Mira Mercado Libre cada ~5 minutos y avisa por Telegram si hay pedidos nuevos (ver api/avisar-nuevos.js).
+name: Avisar pedidos nuevos
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Llamar al aviso
+        run: curl -fsS --max-time 100 "https://despachos-lilac.vercel.app/api/avisar-nuevos"
