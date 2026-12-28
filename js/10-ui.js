@@ -101,6 +101,8 @@ function salirReparto(id){ const p=PEDIDOS.find(x=>x.id===id); if(!p)return;
 /* =========================================================================
    7) RENDER
    ========================================================================= */
+/* Redibujo por cambio de datos en segundo plano (Firestore, Telegram…): si estás importando, NO te saca de la pantalla */
+function renderDatos(){ if(IMP_ACTIVA && ROL==='admin' && !PREVIEW) return; render(); }
 function render(){
   const q=new URLSearchParams(location.search);
   const pid=q.get("p");

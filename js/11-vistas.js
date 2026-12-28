@@ -1171,8 +1171,9 @@ function cambiarRuta(id){
 }
 
 /* ---------- OPERADOR · Importar ---------- */
-function formImportar(){
-  IMP_FILAS=[]; IMP_SEL={}; IMP_REV={};   // arranco limpio: no arrastro pedidos sin confirmar de una importación anterior
+function formImportar(conservar){
+  IMP_ACTIVA=true;   // mientras esté en Importar, los cambios de datos en segundo plano NO redibujan la pantalla
+  if(!conservar){ IMP_FILAS=[]; IMP_SEL={}; IMP_REV={}; }   // arranco limpio: no arrastro pedidos sin confirmar de una importación anterior
   const empNombre=empresaObj(IMP_EMPRESA).nombre;
   app().innerHTML=`
     <button class="btn sm ghost" onclick="vistaOperador()">← Volver</button>

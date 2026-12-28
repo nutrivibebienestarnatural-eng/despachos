@@ -104,7 +104,7 @@ function vistaSimulacion(){
   } else if((rolInit==="operador"||rolInit==="empleado"||rolInit==="despacho") && DB.modo==="firebase"){
     // empleada por link: sin login propio. Firestore igual pide sesión, así que entro como anónimo.
     AUTH_READY=true;
-    const arrancar=()=>{ if(!SUBSCRITO){ SUBSCRITO=true; iniciarPollingTelegram(); DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); sincronizarPedidosTelegram(); revisarFotosTelegram(); revisarCorreccionesTelegram(); render(); }); } render(); };
+    const arrancar=()=>{ if(!SUBSCRITO){ SUBSCRITO=true; iniciarPollingTelegram(); DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); sincronizarPedidosTelegram(); revisarFotosTelegram(); revisarCorreccionesTelegram(); renderDatos(); }); } render(); };
     firebase.auth().signInAnonymously()
       .then(arrancar)
       .catch(e=>{ console.warn("anonimo:", e);
@@ -118,7 +118,7 @@ function vistaSimulacion(){
           if(d.exists){ USERROL=d.data().rol||null;
             if(USERROL==="cadete") CADETE_ACTIVO=d.data().cadete||d.data().nombre||null; }
         }catch(e){ USERROL=null; }
-        if(USERROL && !SUBSCRITO){ SUBSCRITO=true; iniciarPollingTelegram(); DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); sincronizarPedidosTelegram(); revisarFotosTelegram(); revisarCorreccionesTelegram(); render(); }); }
+        if(USERROL && !SUBSCRITO){ SUBSCRITO=true; iniciarPollingTelegram(); DB.subscribe(d=>{ PEDIDOS=d; cargarProdsExtra(); sincronizarPedidosTelegram(); revisarFotosTelegram(); revisarCorreccionesTelegram(); renderDatos(); }); }
       }
       AUTH_READY=true; render();
     });

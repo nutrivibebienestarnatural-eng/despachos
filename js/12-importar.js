@@ -525,7 +525,7 @@ function stockChipImport(nombreProd){
   }catch(e){ return ""; }
 }
 function mostrarPreviewImport(){
-  if(!$("#impPrev")) formImportar();          // si la vista se re-dibujó durante la búsqueda, la reconstruyo
+  if(!$("#impPrev")) formImportar(true);          // si la vista se re-dibujó durante la búsqueda, la reconstruyo
   const cont=$("#impPrev"); if(!cont){ toast("Traje "+IMP_FILAS.length+" pedidos. Entrá a Importar pedidos para verlos."); return; }
   if(Object.keys(IMP_SEL).length===0) IMP_FILAS.forEach((f,i)=>IMP_SEL[i]=true);   // por defecto todos marcados
   autoRevisarImport();                                                             // los reconocidos quedan revisados solos

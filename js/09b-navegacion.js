@@ -109,6 +109,7 @@ function dibujarSub(id){
 
 /* Router: una sola puerta para dibujar la pantalla que toca */
 function vistaOperador(){
+  IMP_ACTIVA=false;   // cualquier navegación explícita sale de Importar
   try{ pintarSidebar(); }catch(e){ logErr("menú", e); }
   if(OPVIEW==="preparar" && PREP_ID) return pantallaPreparar(PREP_ID);
   if(OPVIEW==="preparacion") return vistaPreparacion();        // vista previa del operador
