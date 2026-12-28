@@ -239,7 +239,7 @@ async function traerNuevos(empresa, desde) {
   if (!sellerId) throw new Error("No tengo el ID de vendedor de ML de '" + empresa + "'.");
   const filtroFecha = desde ? `&order.date_created.from=${encodeURIComponent(desde + "T00:00:00.000-03:00")}` : "";
   const ordenes = [];
-  for (let offset = 0; offset < 100; offset += 50) {
+  for (let offset = 0; offset < 200; offset += 50) {
     const r = await fetch(`${API_BASE}/orders/search?seller=${sellerId}&order.status=paid&sort=date_desc&limit=50&offset=${offset}${filtroFecha}`, { headers: mlHeaders(t.access_token) });
     if (!r.ok) throw new Error("Mercado Libre respondió " + r.status + ": " + (await r.text()).slice(0, 160));
     const results = (await r.json()).results || [];

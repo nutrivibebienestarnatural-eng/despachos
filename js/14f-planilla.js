@@ -13,7 +13,7 @@ async function plTraerML(){
     try{
       const r=await fetch("/api/mercadolibre?action=nuevos&empresa="+m+"&desde="+sumarDiasISO(hoyISO(),-30));
       const d=await r.json(); if(!r.ok||!d.ok){ out[m]=null; return; }
-      const s=new Set(); (d.pedidos||[]).forEach(p=>{ s.add(plDig(p.ref)); if(p.envio) s.add(plDig(p.envio)); (p.mlOrderIds||[]).forEach(i=>s.add(plDig(i))); }); out[m]=s;
+      const s=new Set(); s.n=(d.pedidos||[]).length; (d.pedidos||[]).forEach(p=>{ s.add(plDig(p.ref)); if(p.envio) s.add(plDig(p.envio)); (p.mlOrderIds||[]).forEach(i=>s.add(plDig(i))); }); out[m]=s;
     }catch(e){ out[m]=null; }
   }));
   return out;
