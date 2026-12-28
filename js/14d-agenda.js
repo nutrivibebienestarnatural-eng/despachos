@@ -110,7 +110,7 @@ async function revisarAgenda(manual){
         if(n++>=12) break;
         try{
           const ids=(p.mlOrderIds&&p.mlOrderIds.length?p.mlOrderIds:[String(p.ref||"").replace(/\D/g,"")]).join(",");
-          const r=await fetch("/api/mercadolibre?action=fecha&empresa="+encodeURIComponent(p.empresa)+"&ids="+encodeURIComponent(ids));
+          const r=await fetch("/api/mercadolibre?action=fecha&empresa="+encodeURIComponent(p.empresa)+"&ids="+encodeURIComponent(ids)+(String(p.envio||"").replace(/\D/g,"").length>=8?"&envio="+String(p.envio).replace(/\D/g,""):""));
           const d=await r.json().catch(()=>({}));
           if(!r.ok||!d.ok) continue;
           const upd={fechaMLchk:hoy1};

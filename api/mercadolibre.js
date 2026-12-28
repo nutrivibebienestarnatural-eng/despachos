@@ -215,10 +215,10 @@ async function repararPedido(empresa, ids) {
 }
 
 // Día en que hay que despachar UN pedido (aunque ya tenga etiqueta): sirve para agendar los que ML programó para más adelante.
-async function fechaDespacho(empresa, ids) {
+async function fechaDespacho(empresa, ids, envio) {
   const t = await tokenValido(empresa);
-  let shipId = null;
-  for (const id of ids) {
+  let shipId = envio || null;
+  for (const id of (shipId ? [] : ids)) {
     const r = await fetch(`${API_BASE}/orders/${encodeURIComponent(id)}`, { headers: mlHeaders(t.access_token) });
     if (!r.ok) continue;
     const o = await r.json();
@@ -279,8 +279,9 @@ module.exports = async (req, res) => {
     }
     if (req.method === "GET" && req.query && req.query.action === "fecha") {
       const ids = String(req.query.ids || "").split(",").map(x => x.replace(/\D/g, "")).filter(Boolean);
-      if (!ids.length) return res.status(400).json({ ok: false, error: "Falta ?ids=" });
-      return res.status(200).json(await fechaDespacho(empresa, ids));
+      const envio = String(req.query.envio || "").replace(/\D/g, "");
+      if (!ids.length && !envio) return res.status(400).json({ ok: false, error: "Falta ?ids= o ?envio=" });
+      return res.status(200).json(await fechaDespacho(empresa, ids, envio));
     }
     if (req.method === "GET" && req.query && req.query.action === "reparar") {
       const ids = String(req.query.ids || "").split(",").map(x => x.replace(/\D/g, "")).filter(Boolean);
