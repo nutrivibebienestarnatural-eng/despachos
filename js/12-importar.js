@@ -114,6 +114,18 @@ async function traerMercadoLibre(){
   soloPedidos().forEach(p=>{ const d=String(p.ref||"").replace(/\D/g,""); if(d) idsConocidos.add(d);
     (p.mlOrderIds||[]).forEach(idv=>idsConocidos.add(String(idv))); });
   const ignorados=ignoradosSet();
+  // los que descarté antes (destildados) o ya estaban cargados: los cuento para avisarte, así no desaparecen en silencio
+  const yaDescartados=[], yaCargados=[];
+  (data.pedidos||[]).forEach(f=>{ if(!f||!f.ref) return;
+    if(existentes.has(f.ref)) yaCargados.push(f);
+    else if(ignorados.has(f.ref)) yaDescartados.push(f); });
+  if(yaDescartados.length){
+    const det=yaDescartados.slice(0,12).map(f=>"• "+(f.cliente||"—")+" · "+f.ref).join("\n");
+    if(await askConfirm("Hay "+yaDescartados.length+" pedido"+(yaDescartados.length===1?"":"s")+" de Mercado Libre que descartaste antes (por eso no aparecen):\n\n"+det+(yaDescartados.length>12?"\n…":"")+"\n\n¿Los traigo de nuevo?",{yes:"Sí, traerlos",no:"No, dejarlos así"})){
+      try{ await quitarIgnorados(yaDescartados.map(f=>f.ref)); yaDescartados.forEach(f=>ignorados.delete(f.ref)); }catch(e){ logErr("auto",e); }
+    }
+  }
+  if(yaCargados.length) toast(yaCargados.length+" pedido"+(yaCargados.length===1?"":"s")+" de Mercado Libre ya estaba"+(yaCargados.length===1?"":"n")+" cargado"+(yaCargados.length===1?"":"s"));
   const crudos=(data.pedidos||[]).filter(f=>{
     if(!f) return false;
     if(f.ref && (existentes.has(f.ref)||ignorados.has(f.ref))) return false;

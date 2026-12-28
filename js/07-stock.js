@@ -13,6 +13,11 @@ function stockDuplicados(){ return PEDIDOS.filter(p=>p.tipo==="stock").length; }
 /* Pedidos IGNORADOS: los que destildaste a propósito. Se guardan en la nube para no traerlos nunca más. */
 function ignoradosRecord(){ return PEDIDOS.find(p=>p.tipo==="ignorados"); }
 function ignoradosSet(){ const r=ignoradosRecord(); return new Set((r&&r.refs)||[]); }
+async function quitarIgnorados(refs){
+  const r=ignoradosRecord(); if(!r) return;
+  const quitar=new Set((refs||[]).filter(Boolean));
+  await DB.update(r.id,{refs:((r&&r.refs)||[]).filter(x=>!quitar.has(x))});
+}
 async function agregarIgnorados(refs){
   const nuevos=(refs||[]).filter(Boolean);
   if(!nuevos.length) return;
