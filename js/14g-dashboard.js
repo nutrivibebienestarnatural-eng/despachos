@@ -27,7 +27,7 @@ function vistaDashboard(sinCruzar){
   // atención ahora
   const orden={rev:0,ambos:1,etq:2,prep:3};
   const atender=deHoy.filter(p=>est(p).k!=="ok").sort((x,y)=>orden[est(x).k]-orden[est(y).k]);
-  const filaAt=p=>{ const E=est(p); const motivos=[]; if(!(p.prods||[]).length||(p.prods||[]).some(x=>x.reconocido===false)) motivos.push("producto sin confirmar"); if(p.etiquetaCheck&&!p.etiquetaCheck.ok) motivos.push("la etiqueta no cuadra"); if(canalDe(p)==="ml_flex"&&plEnML(p,ml)==="✗") motivos.push("ya no figura pendiente en Mercado Libre");
+  const filaAt=p=>{ const E=est(p); const motivos=[]; if(!(p.prods||[]).length||(p.prods||[]).some(x=>x.reconocido===false)) motivos.push("producto sin confirmar"); if(p.etiquetaCheck&&!p.etiquetaCheck.ok) motivos.push("la etiqueta no cuadra"); if(canalDe(p)==="ml_flex"&&p.estado==="pendiente"&&plEnML(p,ml)==="✗") motivos.push("ya no figura pendiente en Mercado Libre");
     return `<div class="row" style="gap:10px;padding:8px 0;border-top:.5px solid var(--border);font-size:14px;align-items:flex-start"><span class="chip" style="background:${E.c};color:#fff;flex:0 0 auto;font-size:11px;white-space:nowrap">${E.t.replace("<br>"," ")}</span><span style="flex:1;min-width:0"><b>${esc(p.cliente||"—")}</b> <span class="muted">· ${esc(nombreEmp(p.empresa))} · ${esc(p.metodo==="cadete"?"cadete":(p.metodo||""))} · ${esc(p.ciudad||"")}</span><br><span class="muted" style="font-size:12.5px">${esc((p.prods||[]).map(x=>x.cant+"× "+x.nombre).join(" + ")||p.items||"")}</span>${motivos.length?`<br><span style="color:#b00020;font-size:12.5px">• ${motivos.map(esc).join("<br>• ")}</span>`:""}</span></div>`; };
   // agenda
   const dias={}; futuros.forEach(p=>{ (dias[p.despacharEl]=dias[p.despacharEl]||[]).push(p); });

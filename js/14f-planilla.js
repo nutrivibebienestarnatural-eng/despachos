@@ -26,7 +26,8 @@ function plEnML(p,ml){
 }
 /* Semáforo del pedido: qué le falta para poder salir */
 function plEstado(p,ml){
-  const alertas=(!(p.prods||[]).length||(p.prods||[]).some(x=>x.reconocido===false)||(p.etiquetaCheck&&!p.etiquetaCheck.ok)||(canalDe(p)==="ml_flex"&&plEnML(p,ml)==="✗"));
+  /* Si ML ya no lo lista pero está preparado (foto verificada), es que ML lo da por despachado/en camino: no es alerta. Solo avisa si todavía no se preparó. */
+  const alertas=(!(p.prods||[]).length||(p.prods||[]).some(x=>x.reconocido===false)||(p.etiquetaCheck&&!p.etiquetaCheck.ok)||(canalDe(p)==="ml_flex"&&p.estado==="pendiente"&&plEnML(p,ml)==="✗"));
   const sinEt=!p.etiquetaPdf&&!p.etiquetaNoDisp;
   const faltaPrep=p.estado==="pendiente";
   if(alertas) return {k:"rev",t:"⚠ REVISAR",c:"#b00020"};

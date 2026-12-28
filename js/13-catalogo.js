@@ -966,4 +966,4 @@ async function fijarSku(sku,nombre){
   toast(sku+" → "+nombre.split(" ").slice(0,3).join(" "));
   previsualizarCarga();
 }
-const APP_VERSION="v73-whatsapp-fecha-etiqueta-fix";   // versión visible para saber qué archivo está corriendo
+const APP_VERSION="v74-dashboard-ml-despachado-ok";   // versión visible para saber qué archivo está corriendo
