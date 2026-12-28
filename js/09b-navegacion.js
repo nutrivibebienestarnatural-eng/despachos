@@ -24,6 +24,7 @@ const SECCIONES=[
     {id:"etiquetas",    nombre:"Etiquetas",      fn:"pantallaEtiquetas"},
     {id:"agenda",       nombre:"📅 Agenda",      fn:"vistaAgenda"},
     {id:"avisos",       nombre:"💬 Avisos de envío", fn:"vistaAvisos"},
+    {id:"whatsapp",     nombre:"📲 WhatsApp Labs",  fn:"vistaWhatsApp"},
   ]},
   {id:"stock", nombre:"Stock", icono:"🗃️", subs:[
     {id:"stock",        nombre:"Stock",          fn:"vistaStock"},

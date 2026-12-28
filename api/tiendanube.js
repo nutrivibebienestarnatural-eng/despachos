@@ -112,6 +112,39 @@ async function traerEnviados(desde, desdeOrden) {
   return out;
 }
 
+// Seguimiento para el aviso por WhatsApp: pedidos pagados de los últimos días con su código, estado de envío y datos del cliente.
+async function traerSeguimiento(dias) {
+  const store = process.env.TN_STORE_ID;
+  const base = `${API_BASE}/${store}/orders`;
+  const d = new Date(Date.now() - (parseInt(dias, 10) || 30) * 86400000);
+  const desde = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const out = [];
+  for (let page = 1; page <= 6; page++) {
+    const url = `${base}?payment_status=paid&per_page=50&page=${page}&aggregates=fulfillment_orders&created_at_min=${encodeURIComponent(desde + "T00:00:00-03:00")}`;
+    const r = await fetch(url, { headers: tnHeaders() });
+    if (r.status === 404) break;
+    if (!r.ok) throw new Error("Tienda Nube respondió " + r.status + ": " + (await r.text()).slice(0, 200));
+    const arr = await r.json();
+    if (!Array.isArray(arr) || arr.length === 0) break;
+    arr.forEach(o => {
+      const fos = o.fulfillments || o.fulfillment_orders || [];
+      const fo = fos.find(x => x && x.tracking_info && x.tracking_info.code);
+      const code = String((fo && fo.tracking_info.code) || o.shipping_tracking_number || "").trim();
+      const p = mapearPedido(o);
+      out.push({
+        tnId: p.tnId, ref: p.ref, cliente: p.cliente, tel: p.tel, ciudad: p.ciudad, cp: p.cp, tracking: code,
+        trackingUrl: String((fo && fo.tracking_info.url) || o.shipping_tracking_url || ""),
+        correo: String(o.shipping_option || o.shipping_carrier_name || ""),
+        envio: String(o.shipping_status || ""), estado: String(o.status || ""),
+        foEstado: String((fo && fo.status) || ""),
+        creado: o.created_at || "", enviadoEl: o.shipped_at || (fo && fo.shipped_at) || "",
+      });
+    });
+    if (arr.length < 50) break;
+  }
+  return out;
+}
+
 // Devuelve el estado/tracking a Tienda Nube marcando el/los fulfillment orders como enviados.
 async function devolverTracking({ tnId, code, url }) {
   const store = process.env.TN_STORE_ID;
@@ -149,6 +182,10 @@ module.exports = async (req, res) => {
     const action = (req.query && req.query.action) || (req.body && req.body.action);
 
     // GET => devolver pedidos (la app lo llama con /api/tiendanube?empresa=...&desde=YYYY-MM-DD)
+    if (req.method === "GET" && action === "seguimiento") {
+      const lista = await traerSeguimiento(req.query && req.query.dias);
+      return res.status(200).json({ ok: true, cantidad: lista.length, pedidos: lista });
+    }
     if (req.method === "GET" && action === "enviados") {
       const enviados = await traerEnviados(req.query && req.query.desde, req.query && req.query.desdeOrden);
       return res.status(200).json({ ok: true, cantidad: enviados.length, pedidos: enviados });
